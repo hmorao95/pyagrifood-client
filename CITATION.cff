@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "eu-agrifood-api"
+abstract: >-
+  A small Python wrapper for the API of the European Commission's Agri-food Data Portal (DG AGRI) that fetches EU weekly and monthly market prices by product, member state and market stage (cereals, rice, oilseeds, beef, pigmeat, poultry, eggs, sheep and goat meat, dairy, fruit and vegetables, olive oil, wine, sugar and fertilisers), production volumes and weekly extra-EU trade into typed, optionally tidy pandas or polars DataFrames, with incremental CSV updates and a command-line interface.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "132693995+hmorao95@users.noreply.github.com"
+version: "0.1.0"
+date-released: "2026-11-03"
+license: MIT
+repository-code: "https://github.com/hmorao95/eu-agrifood-api"
+url: "https://github.com/hmorao95/eu-agrifood-api"
+keywords:
+  - agriculture
+  - agri-food
+  - european commission
+  - market prices
+  - commodity prices
+  - cereals
+  - dairy
+  - meat
+  - python
+references:
+  - type: data
+    title: "Agri-food Data Portal"
+    authors:
+      - name: "European Commission, Directorate-General for Agriculture and Rural Development (DG AGRI)"
+    url: "https://agridata.ec.europa.eu/"
+    notes: "Underlying data accessed through this wrapper; reused under the Commission's reuse policy (Decision 2011/833/EU, CC BY 4.0)."
