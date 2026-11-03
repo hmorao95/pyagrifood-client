@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-03
+
 ### Added
 
 - `AgrifoodClient` for the European Commission's Agri-food Data Portal API:
@@ -44,4 +46,5 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Network-mocked test suite with fixtures trimmed from live answers, one
   opt-in live test, Sphinx docs.
 
-[Unreleased]: https://github.com/hmorao95/eu-agrifood-api/commits/main
+[Unreleased]: https://github.com/hmorao95/eu-agrifood-api/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/eu-agrifood-api/releases/tag/v0.1.0
