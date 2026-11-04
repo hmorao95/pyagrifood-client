@@ -952,6 +952,27 @@ def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
         client.update_csv(path, "cereals_production")
 
 
+def test_update_csv_annual_lookback(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """The look-back year's annual rows, fetched anyway, are compared too."""
+    barley = _load("cereal_production")[0]
+    fake.tables["cereal/production"] = [{**barley, "year": 2023}, barley]
+    path = tmp_path / "barley.csv"
+    client.update_csv(path, "cereals_production", start="2023", member_states="FR")
+    fake.tables["cereal/production"] = [
+        {**barley, "year": 2023, "grossProduction": 9000.0},
+        {**barley, "grossProduction": 9800.0},
+    ]
+    delta = client.update_csv(path, "cereals_production", member_states="FR")
+    assert fake.last()["years"].startswith("2023,2024")
+    assert delta["date"].dt.year.tolist() == [2023, 2024]
+    assert delta["value"].tolist() == [9000.0, 9800.0]
+    stored = pd.read_csv(path)
+    gross = stored[stored["measure"] == "gross_production"]
+    assert gross["value"].tolist() == [9000.0, 9800.0]
+
+
 # --------------------------------------------------------------------------- #
 # Command line
 # --------------------------------------------------------------------------- #
@@ -1112,6 +1133,20 @@ def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:
     )
     assert status == f"Wrote 0 new/revised rows -> {target}"
     assert (tmp_path / target).exists()
+
+
+def test_cli_update_csv_header_only(cli: Any, fake: FakeAgrifood) -> None:
+    """--start still applies while the stored file holds only its header."""
+    target = Path("outputs") / "nl.csv"
+    target.parent.mkdir()
+    target.write_text("date,member_state_code,product,value,unit\n", "utf-8")
+    status = fire.Fire(
+        cli, command=["update-csv", "nl.csv", "dairy", "--start", "2025-09"]
+    )
+    stored = pd.read_csv(target)
+    assert not stored.empty
+    assert status == f"Wrote {len(stored)} new/revised rows -> {target}"
+    assert fake.calls[0][1]["beginDate"] == "01/09/2025"
 
 
 def test_split_and_filters() -> None:

@@ -19,6 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   a numeric key whether it reads `110` or `110.0` (a key column turns
   float when a fetch has a gap in it), so a revised row replaces the
   stored one instead of being added next to it.
+- `update_csv` now catches revisions to the previous year in the annual
+  production series (`cereals_production`, `oilseeds_production`). The
+  look-back already fetched that year, but its rows are dated 1 January,
+  before the look-back day, so they were dropped before the compare and a
+  revised value was never written. Series the API serves by year
+  (production and fertiliser prices) now compare every row of the years
+  they re-fetch, from 1 January of the look-back day's year. Stored rows
+  keep the same keys; only revised values change.
+- The `update-csv` command no longer ignores `--start` when the stored CSV
+  holds only its header (for example after a first run that found no
+  rows). It stopped with "give a start date for the first run"; it now
+  fetches from `--start`, as on a first run.
 
 ## [0.1.1] - 2026-11-03
 

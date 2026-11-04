@@ -2572,9 +2572,10 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         The CSV always holds the tidy shape. On the first run the full extract
         from ``start`` is written. Later runs re-fetch only from
         ``lookback_days`` before the last stored date (member states revise
-        recent prices), then upsert on ``date`` and the dataset's dimensions:
-        new rows are appended and changed values overwrite stale ones; stored
-        history is kept.
+        recent prices; a series the API serves by year re-fetches from
+        1 January of that day's year), then upsert on ``date`` and the
+        dataset's dimensions: new rows are appended and changed values
+        overwrite stale ones; stored history is kept.
 
         Args:
             path (str | Path): CSV to create or update in place.
@@ -2595,11 +2596,14 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         spec = _dataset(dataset)
         keys = ["date", *spec.dims]
         options = {**kwargs, "tidy": True}
-        if "start" not in options and path.exists() and path.stat().st_size:
-            dates = pd.read_csv(path, usecols=["date"], dtype=str)["date"].dropna()
-            if not dates.empty:
-                last = pd.to_datetime(dates, format="ISO8601").max().normalize()
-                options["start"] = str((last - pd.Timedelta(days=lookback_days)).date())
+        last = _last_stored_date(path) if "start" not in options else None
+        if last is not None:
+            first = last - pd.Timedelta(days=lookback_days)
+            if spec.period == "years":
+                # The API is asked for whole years, so compare all their rows:
+                # an annual row is dated 1 January, before the look-back day.
+                first = pd.Timestamp(year=first.year, month=1, day=1)
+            options["start"] = str(first.date())
         if "start" not in options:
             msg = f"{path} does not exist yet: give a start date for the first run."
             raise ValueError(msg)
@@ -2623,6 +2627,25 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             len(combined),
         )
         return delta
+
+
+def _last_stored_date(path: Path) -> pd.Timestamp | None:
+    """
+    Read the last ``date`` stored in a tidy CSV.
+
+    Args:
+        path (Path): The CSV.
+
+    Returns:
+        pd.Timestamp | None: The last day, or ``None`` when the file is
+        missing, empty or holds only its header.
+    """
+    if not path.exists() or not path.stat().st_size:
+        return None
+    dates = pd.read_csv(path, usecols=["date"], dtype=str)["date"].dropna()
+    if dates.empty:
+        return None
+    return pd.to_datetime(dates, format="ISO8601").max().normalize()
 
 
 def _values(value: object) -> Values:
@@ -2965,7 +2988,7 @@ class _Cli:
         if member_states is not None:
             kwargs["member_states"] = _split(member_states)
         path = resolve_out(path)
-        if start and not Path(path).exists():
+        if start and _last_stored_date(Path(path)) is None:
             kwargs["start"] = as_text(start)
         changed = self._client.update_csv(
             path, dataset, lookback_days=lookback_days, **kwargs

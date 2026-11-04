@@ -295,8 +295,10 @@ without `tidy`. The sector shortcuts return pandas.
 
 `update_csv(path, dataset, ...)` keeps a tidy CSV of any price or production
 dataset. The first run writes the full extract from `start`; later runs
-re-fetch from `lookback_days` (90 by default) before the last stored date,
-since member states revise recent prices, upsert on `date` and the dataset's
+re-fetch from `lookback_days` (90 by default) before the last stored date
+(from 1 January of that day's year for the series the API serves by year:
+production and fertiliser prices), since member states revise recent
+prices, upsert on `date` and the dataset's
 dimensions, and leave the file untouched when nothing changed. It returns
 only the new/revised rows. `new_observations(existing, dataset, ...)` returns
 that delta for a DataFrame or CSV path without writing anything.
