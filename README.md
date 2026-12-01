@@ -401,7 +401,7 @@ affected.
 
 If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
 
-> Morão, H. (2026). *eu-agrifood-api* (v0.1.3) [Software].
+> Morão, H. (2026). *eu-agrifood-api* (v0.1.4) [Software].
 > https://github.com/hmorao95/eu-agrifood-api
 
 Please also credit the data source: European Commission, Directorate-General
