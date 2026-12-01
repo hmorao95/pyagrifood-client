@@ -906,6 +906,34 @@ def _as_list(values: Values) -> list[str]:
     return [t for t in texts if t]
 
 
+def _filter(values: Values, name: str) -> list[str]:
+    """
+    Normalise a filter value, refusing one that is given but empty.
+
+    ``None`` means no filter. A filter given with no value (``[]``, ``""``
+    or only missing entries) would otherwise be dropped and the query would
+    return every row.
+
+    Args:
+        values (Values): One value, several, or none.
+        name (str): The filter's name, for the error message.
+
+    Returns:
+        list[str]: The values as trimmed strings (empty for ``None``).
+
+    Raises:
+        ValueError: If the filter is given but holds no value.
+    """
+    items = _as_list(values)
+    if values is not None and not items:
+        msg = (
+            f"{name} was given but holds no value (it is empty or all missing); "
+            "pass None for no filter."
+        )
+        raise ValueError(msg)
+    return items
+
+
 def _member_states(values: Values) -> list[str]:
     """
     Normalise member-state codes: upper case, ``GR`` as ``EL``.
@@ -914,9 +942,10 @@ def _member_states(values: Values) -> list[str]:
         values (Values): One code or several.
 
     Returns:
-        list[str]: The codes as the API spells them.
+        list[str]: The codes as the API spells them (see :func:`_filter`
+        for an empty filter).
     """
-    codes = (v.upper() for v in _as_list(values))
+    codes = (v.upper() for v in _filter(values, "member_states"))
     return [_MEMBER_STATE_ALIASES.get(c, c) for c in codes]
 
 
@@ -1615,7 +1644,8 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             commas.
 
         Raises:
-            ValueError: For a filter the dataset does not take.
+            ValueError: For a filter the dataset does not take, or one given
+                but empty.
         """
         params: list[tuple[str, str]] = []
         codes = _member_states(member_states)
@@ -1631,7 +1661,7 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
                 msg = f"Unknown filter {name!r} for {spec.key}: use one of {options}."
                 raise ValueError(msg)
         for name, api in spec.filters:
-            if values := _as_list(filters.get(name)):
+            if values := _filter(filters.get(name), name):
                 params.append((api, ",".join(values)))
         return params
 
@@ -1918,7 +1948,7 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             pd.DataFrame | pl.DataFrame: The trade rows.
 
         Raises:
-            ValueError: For an unknown flow or filter.
+            ValueError: For an unknown flow or filter, or one given but empty.
         """
         way = str(flow).strip().lower()
         if way not in _TRADE_FLOWS:
@@ -1933,7 +1963,7 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             ):
                 msg = f"Unknown filter {name!r} for {way} trade."
                 raise ValueError(msg)
-            if values := _as_list(value):
+            if values := _filter(value, name):
                 params.append((_TRADE_FILTERS[name], ",".join(values)))
         rows = self._request(f"taxud/weeklyData/{way}", params) or []
         frame = _integers(_frame(rows), _TRADE_VALUES)

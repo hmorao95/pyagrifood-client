@@ -582,6 +582,19 @@ def test_unknown_filter_and_empty_answers(
     assert client.dairy_prices(tidy=True).empty
 
 
+def test_empty_filter_is_refused(client: AgrifoodClient, fake: FakeAgrifood) -> None:
+    """A filter given but empty raises instead of returning every row."""
+    with pytest.raises(ValueError, match="product_codes was given but holds no"):
+        client.prices("cereals", "2025", "2025", product_codes=[])
+    with pytest.raises(ValueError, match="member_states was given but holds no"):
+        client.prices("cereals", "2025", "2025", member_states=[])
+    with pytest.raises(ValueError, match="partners was given but holds no"):
+        client.trade("export", partners=["", " "])
+    with pytest.raises(ValueError, match="member_states was given"):
+        client.trade("export", member_states="")
+    assert fake.calls == []
+
+
 def test_polars(client: AgrifoodClient) -> None:
     """Polars output, with or without tidy."""
     out = client.prices("dairy", "2025-09", "2025-09", as_polars=True, tidy=True)

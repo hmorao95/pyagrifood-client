@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   [v0.2.10](https://github.com/hmorao95/wrapkit/releases/tag/v0.2.10) (was
   v0.2.9): a cached answer whose file time is ahead of the clock is now
   fetched again instead of being served as fresh.
+- A filter given but empty (`member_states=[]`, `product_codes=[]`, a
+  trade filter of only blank values, or an empty CLI flag) now raises
+  `ValueError` instead of being dropped, which returned every row.
 
 ## [0.1.3] - 2026-11-18
 
