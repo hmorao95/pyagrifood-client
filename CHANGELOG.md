@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- A "Data and terms" section in the README (replacing "Data source &
+  license"): the MIT License covers the code only; the data are © European
+  Union under CC BY 4.0 per the Commission's legal notice, with credit and
+  changes indicated. `tests/fixtures/NOTICE.md` states the fixtures' source,
+  licence and changes.
+
 ### Changed
 
 - The request limit is now stated and enforced: `RATE_LIMIT`, one request

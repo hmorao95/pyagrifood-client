@@ -426,18 +426,26 @@ Please also credit the data source: European Commission, Directorate-General
 for Agriculture and Rural Development, Agri-food Data Portal
 (agridata.ec.europa.eu).
 
-## Data source & license
+## Data and terms
+
+The MIT License ([LICENSE](LICENSE)) covers this code only, not the data.
 
 Data: © European Union, European Commission, Directorate-General for
 Agriculture and Rural Development (DG AGRI),
 [Agri-food Data Portal](https://agridata.ec.europa.eu/), from data the
 member states notify to the Commission (and customs data from DG TAXUD).
-Reuse is authorised under the Commission's reuse policy (Commission Decision
-2011/833/EU), which licenses Commission content under
+The Commission's [legal notice](https://commission.europa.eu/legal-notice_en)
+licenses EU-owned content under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) unless stated
-otherwise, provided the source is acknowledged and the data are not
-distorted. See the Commission's [legal notice](https://commission.europa.eu/legal-notice_en)
-before redistributing extracts.
+otherwise (Commission Decision 2011/833/EU on the reuse of Commission
+documents). Reuse, commercial use included, is allowed if you give
+appropriate credit, for example "Source: European Commission, DG AGRI,
+Agri-food Data Portal", and indicate your changes. Content the EU does not
+own, and logos and trade marks, are not covered.
 
-This wrapper code is released under the MIT License. It is an independent
-project and is not affiliated with or endorsed by the European Commission.
+The portal's own legal notice could not be read on 2026-12-05; the terms
+above are the Commission's general ones.
+
+The test fixtures are real portal answers; their source and changes are in
+[tests/fixtures/NOTICE.md](tests/fixtures/NOTICE.md). This project is not
+affiliated with or endorsed by the European Commission.
