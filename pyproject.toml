@@ -1,9 +1,9 @@
 [project]
 name = "eu-agrifood-api"
-version = "0.1.4"
+version = "0.2.0"
 description = "Python wrapper for the European Commission's Agri-food Data Portal API: EU weekly and monthly market prices, production and trade for cereals, oilseeds, meat, eggs, dairy, fruit and vegetables, olive oil, wine, sugar, rice and fertilisers."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Hugo Morão", email = "132693995+hmorao95@users.noreply.github.com" }]
 keywords = ["agriculture", "agri-food", "european commission", "dg agri", "market prices", "commodity prices", "cereals", "dairy", "meat", "eu", "api"]
@@ -96,7 +96,7 @@ ignore-overloaded-functions = true
 # ruff
 # --------------------------------------------------------------------------- #
 [tool.ruff]
-target-version = "py310"
+target-version = "py312"
 src = ["src", "tests"]
 line-length = 88
 indent-width = 4

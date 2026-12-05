@@ -93,16 +93,15 @@ if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
     import datetime as dt
     from collections.abc import Mapping, Sequence
-    from typing import TypeAlias
 
     import polars as pl
     from wrapkit.io import FrameFormat
 
     #: A filter value: one code or several.
-    Values: TypeAlias = str | int | Iterable[str | int] | None
+    type Values = str | int | Iterable[str | int] | None
 
     #: A period bound: a label (``2024``, ``2024-Q2``, ``2024-06``, a day) or a date.
-    Bound: TypeAlias = str | int | dt.date | None
+    type Bound = str | int | dt.date | None
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
 __all__ = [
