@@ -258,12 +258,30 @@ caches in the default directory. "No results found" answers are cached too.
 
 ## Requests and limits
 
-Requests go out one at a time, at most one per second by default
-(`requests_per_second`); the portal rate-limits abusive use. Date ranges are
-fetched one calendar year per request (`chunk_years`); a year of cereal
-prices for every member state is about 16,000 rows (6 MB). A 429, 502, 503 or
-504 answer or a dropped connection is retried with exponential back-off
-(`max_retries`). A 500 is not retried: the API uses it for malformed
+### Request limits
+
+The portal publishes no number. Its
+[API guide](https://agridata.ec.europa.eu/extensions/API_Documentation/GeneralInfo.html)
+(read 5 December 2026) says only that a rate limiting policy protects the
+API against abuse. This client therefore sends at most one request per second
+(`pyagrifood.RATE_LIMIT`).
+
+The client enforces that rate: requests go out one at a time, spaced at
+least one second apart, retries included; cache hits do not wait. Every
+client in a Python process shares this one budget. To slow down, pass a
+lower rate, e.g. `AgrifoodClient(requests_per_second=0.5)`. Asking for more
+than one per second raises `RateLimitError`; `None` or `0` means one per
+second, and the throttle cannot be turned off. Separate processes are not
+coordinated: two scripts running at once together send twice the rate.
+
+### Requests
+
+Date ranges are fetched one calendar year per request (`chunk_years`); a year
+of cereal prices for every member state is about 16,000 rows (6 MB). A 429,
+502, 503 or 504 answer or a dropped connection is retried with exponential
+back-off (`max_retries`). A 429 or 503 with a `Retry-After` of up to 120
+seconds is waited out in full; a longer one is not retried and raises the
+API's error. A 500 is not retried: the API uses it for malformed
 parameters, and also when its gateway has suspended the backend for a while,
 which a few seconds of retrying does not fix.
 

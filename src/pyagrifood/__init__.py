@@ -17,6 +17,8 @@ Exports:
     DATASETS: The price and production series by key.
     MEMBER_STATES: Member-state codes as the API spells them.
     BASE_URL: Root of the Agri-food API.
+    RATE_LIMIT: The request limit every client keeps to (one per second).
+    RateLimitError: Raised when a client is asked to go faster.
     DEFAULT_CACHE_DIR: Default ``cache_dir`` (``~/.cache/pyagrifood``); pass
         ``cache_dir=None`` instead to turn the on-disk cache off.
     main: Entry point for the ``python-fire`` command-line interface.
@@ -29,10 +31,12 @@ from pyagrifood.core import (
     DATASETS,
     DEFAULT_CACHE_DIR,
     MEMBER_STATES,
+    RATE_LIMIT,
     AgrifoodClient,
     CodeList,
     Dataset,
     Measure,
+    RateLimitError,
     main,
 )
 
@@ -41,9 +45,11 @@ __all__ = [
     "DATASETS",
     "DEFAULT_CACHE_DIR",
     "MEMBER_STATES",
+    "RATE_LIMIT",
     "AgrifoodClient",
     "CodeList",
     "Dataset",
     "Measure",
+    "RateLimitError",
     "main",
 ]

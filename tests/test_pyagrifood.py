@@ -22,7 +22,14 @@ import polars as pl
 import pytest
 import requests
 
-from pyagrifood import DATASETS, MEMBER_STATES, AgrifoodClient, core
+from pyagrifood import (
+    DATASETS,
+    MEMBER_STATES,
+    RATE_LIMIT,
+    AgrifoodClient,
+    RateLimitError,
+    core,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -774,7 +781,7 @@ class FakeSession:
 def _session_client(
     session: FakeSession, tmp_path: Path | None = None, **kwargs: Any
 ) -> AgrifoodClient:
-    """Build a client on a fake session, without throttling."""
+    """Build a client on a fake session (its sleeps are recorded, not slept)."""
     return AgrifoodClient(
         cache_dir=tmp_path,
         requests_per_second=None,
@@ -861,9 +868,8 @@ def test_no_data_detection() -> None:
     assert not core._is_no_data(404, None)
 
 
-def test_retries_but_not_on_bad_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_retries_but_not_on_bad_parameters() -> None:
     """503 is retried; the 500 for a malformed parameter is not."""
-    monkeypatch.setattr("wrapkit.http.time.sleep", lambda _s: None)
     session = FakeSession(
         FakeResponse(503, {"message": "busy"}),
         FakeResponse(200, []),
@@ -873,6 +879,72 @@ def test_retries_but_not_on_bad_parameters(monkeypatch: pytest.MonkeyPatch) -> N
     assert client._request("x") == []
     assert len(session.calls) == 2
     with pytest.raises(RuntimeError, match="HTTP 500"):
+        client._request("y")
+    assert len(session.calls) == 3
+
+
+def test_rate_limit_default_is_one_per_second() -> None:
+    """The default, ``None`` and ``0`` all mean the limit: one request a second."""
+    assert RATE_LIMIT.interval == pytest.approx(1.0)
+    assert "no published limit" in RATE_LIMIT.source
+    for rate in (None, 0, 1.0):
+        client = AgrifoodClient(cache_dir=None, requests_per_second=rate)
+        assert client._throttle.interval == pytest.approx(1.0)
+    assert AgrifoodClient(cache_dir=None)._throttle.interval == pytest.approx(1.0)
+
+
+def test_rate_limit_allows_slower_but_not_faster() -> None:
+    """A slower rate is kept; a faster one raises at construction."""
+    slow = AgrifoodClient(cache_dir=None, requests_per_second=0.25)
+    assert slow._throttle.interval == pytest.approx(4.0)
+    with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
+        AgrifoodClient(cache_dir=None, requests_per_second=2)
+
+
+def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
+    """Requests from any client are spaced a second apart; cache hits never wait."""
+    session = FakeSession(FakeResponse(200, []), FakeResponse(200, []))
+    first = _session_client(session)
+    second = _session_client(session)
+    assert first._request("a") == []
+    assert sleeps == []
+    assert second._request("b") == []
+    assert sleeps == [pytest.approx(1.0, abs=0.05)]
+
+
+def test_cache_hits_do_not_wait(tmp_path: Path, sleeps: list[float]) -> None:
+    """A cached answer is served without touching the throttle."""
+    session = FakeSession(FakeResponse(200, []))
+    client = _session_client(session, tmp_path)
+    assert client._request("a") == []
+    assert client._request("a") == []
+    assert len(session.calls) == 1
+    assert sleeps == []
+
+
+def test_retries_wait_on_throttle(sleeps: list[float]) -> None:
+    """Each retry waits its back-off and then for the throttle too."""
+    session = FakeSession(FakeResponse(502, {}), FakeResponse(200, []))
+    client = _session_client(session, max_retries=1)
+    assert client._request("x") == []
+    assert len(session.calls) == 2
+    backoff, throttle = sleeps
+    assert backoff == pytest.approx(2.0, rel=0.25)
+    assert throttle == pytest.approx(1.0, abs=0.05)
+
+
+def test_retry_after_is_honoured(sleeps: list[float]) -> None:
+    """A 429's Retry-After is waited out in full; one over 120 s is not retried."""
+    busy = FakeResponse(429, {"message": "slow down"})
+    busy.headers["Retry-After"] = "90"
+    session = FakeSession(busy, FakeResponse(200, []))
+    client = _session_client(session, max_retries=1)
+    assert client._request("x") == []
+    assert sleeps[0] == pytest.approx(90.0)
+    long_wait = FakeResponse(429, {"message": "slow down"})
+    long_wait.headers["Retry-After"] = "600"
+    session.responses.append(long_wait)
+    with pytest.raises(RuntimeError, match="HTTP 429"):
         client._request("y")
     assert len(session.calls) == 3
 

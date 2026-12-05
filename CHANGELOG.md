@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The request limit is now stated and enforced: `RATE_LIMIT`, one request
+  per second, since the portal has a rate limiting policy but publishes no
+  number. `requests_per_second` may only slow the client down: a faster rate
+  raises `RateLimitError`, and `None` (the new default) or `0` now means one
+  per second instead of turning the throttle off. All clients in a process
+  share one budget. The README section "Request limits" says how.
+- wrapkit is now pinned at
+  [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
+  v0.2.10): the shared, limit-bound throttle, and a server's `Retry-After`
+  of up to 120 s is waited out in full instead of being cut to 30 s.
+
 ## [0.1.4] - 2026-12-01
 
 ### Fixed

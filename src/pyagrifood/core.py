@@ -78,7 +78,14 @@ from wrapkit.cache import DEFAULT_CACHE_DIR, DiskCache, resolve_cache_dir
 from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
 from wrapkit.frames import as_polars as _to_polars
 from wrapkit.frames import period_end, period_start, snake, tidy_frame
-from wrapkit.http import RetryPolicy, Throttle, get_with_retries, user_agent
+from wrapkit.http import (
+    RateLimit,
+    RateLimitError,
+    RetryPolicy,
+    Throttle,
+    get_with_retries,
+    user_agent,
+)
 from wrapkit.incremental import read_existing, select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import configure_logging, loggable, package_logger
@@ -105,10 +112,12 @@ __all__ = [
     "DATASETS",
     "DEFAULT_CACHE_DIR",
     "MEMBER_STATES",
+    "RATE_LIMIT",
     "AgrifoodClient",
     "CodeList",
     "Dataset",
     "Measure",
+    "RateLimitError",
     "main",
 ]
 
@@ -126,6 +135,22 @@ BASE_URL = "https://api.tech.ec.europa.eu/agrifood/api"
 _USER_AGENT = user_agent(
     "eu-agrifood-api", "0.1", "https://github.com/hmorao95/eu-agrifood-api"
 )
+
+#: The portal's request limit. Its API guide says only "We have in place a rate
+#: limiting policy to protect the application", with no number, so the client
+#: keeps to one request per second. Every client in a process shares this
+#: budget.
+RATE_LIMIT = RateLimit(
+    requests_per_second=1.0,
+    source=(
+        "no published limit; client default. The portal has a rate limiting "
+        "policy without a number: https://agridata.ec.europa.eu/extensions/"
+        "API_Documentation/GeneralInfo.html (read 2026-12-05)"
+    ),
+)
+
+# Throttle key: the API host, so every client in a process shares one budget.
+_RATE_KEY = "api.tech.ec.europa.eu"
 
 # Statuses worth another try. A 500 is left out on purpose: the API answers a
 # malformed parameter with a 500, and repeating it cannot help.
@@ -1380,9 +1405,11 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         cache_ttl_hours (float): How long a cached answer stays fresh.
         timeout (float): Per-request timeout in seconds; the trade services
             can take half a minute.
-        requests_per_second (float | None): Client-side throttle for network
-            requests (cache hits are never throttled); ``None`` disables it.
-            The portal rate-limits abusive use.
+        requests_per_second (float | None): Network requests per second
+            (cache hits never wait). ``None`` or ``0`` means the limit,
+            :data:`RATE_LIMIT` (one per second); a slower rate is allowed, a
+            faster one raises :class:`RateLimitError`. The throttle cannot be
+            turned off.
         max_retries (int): Retries after a 429/502/503/504 answer or a
             dropped connection, with exponential back-off.
         chunk_years (int): Calendar years per request for date ranges.
@@ -1394,7 +1421,7 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         cache_dir: CacheDir = DEFAULT_CACHE_DIR,
         cache_ttl_hours: float = 24.0,
         timeout: float = 120.0,
-        requests_per_second: float | None = 1.0,
+        requests_per_second: float | None = None,
         max_retries: int = 4,
         chunk_years: int = 1,
         session: requests.Session | None = None,
@@ -1408,7 +1435,9 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
                 disable disk caching.
             cache_ttl_hours (float): Freshness window for cached answers.
             timeout (float): Per-request timeout in seconds.
-            requests_per_second (float | None): Network-request throttle.
+            requests_per_second (float | None): Network requests per second;
+                ``None`` for :data:`RATE_LIMIT`. A faster rate raises
+                :class:`RateLimitError` (from the throttle).
             max_retries (int): Retries for 429/502/503/504 answers and
                 transport errors.
             chunk_years (int): Calendar years per request for date ranges.
@@ -1431,7 +1460,9 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             session = requests.Session()
             session.headers["User-Agent"] = _USER_AGENT
         self.session = session
-        self._throttle = Throttle(requests_per_second, _log)
+        self._throttle = Throttle(
+            requests_per_second, _log, limit=RATE_LIMIT, key=_RATE_KEY
+        )
 
     def __repr__(self) -> str:
         """

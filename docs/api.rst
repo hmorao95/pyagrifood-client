@@ -52,6 +52,18 @@ Constants
 
    Root of the API, ``https://api.tech.ec.europa.eu/agrifood/api``.
 
+.. data:: pyagrifood.RATE_LIMIT
+
+   The request limit every client keeps to: one request per second. The
+   portal has a rate limiting policy but publishes no number, so this is the
+   client's choice. All clients in a process share it.
+
+Errors
+------
+
+.. autoexception:: pyagrifood.RateLimitError
+   :no-members:
+
 Command line
 ------------
 
