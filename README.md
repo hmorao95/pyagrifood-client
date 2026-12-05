@@ -36,8 +36,9 @@ behind one interface:
   upserts.
 - Lists the datasets, their filters and the portal's code lists (products,
   stages, markets, categories), and reads any other service with `query`.
-- Caches raw JSON answers on disk (24 h), throttles requests and retries
-  throttled or failed calls.
+- Throttles requests and retries throttled or failed calls. Nothing is
+  cached: every call goes to the API, and nothing is written to disk unless
+  you export it.
 
 No API key is needed.
 
@@ -239,23 +240,6 @@ the default frame keeps both rows, the tidy shape (and so `update_csv`) one.
 | HTTP 404 "No results found for the selected parameter(s)" | an empty frame |
 | HTTP 500 with `technicalErrorMessage` ("Date format must be dd/MM/yyyy") | a one-line `RuntimeError`, not retried |
 
-## Cache
-
-Raw JSON answers are cached on disk and reused for `cache_ttl_hours` (24 by
-default). `cache_dir` chooses where:
-
-```python
-from pyagrifood import DEFAULT_CACHE_DIR, AgrifoodClient
-
-AgrifoodClient()  # default: ~/.cache/pyagrifood
-AgrifoodClient(cache_dir=DEFAULT_CACHE_DIR)  # the same, spelled out
-AgrifoodClient(cache_dir="my_cache")  # a directory of your choice
-AgrifoodClient(cache_dir=None)  # no on-disk cache
-```
-
-The default directory is resolved when the client is built. The CLI always
-caches in the default directory. "No results found" answers are cached too.
-
 ## Requests and limits
 
 ### Request limits
@@ -267,7 +251,7 @@ API against abuse. This client therefore sends at most one request per second
 (`pyagrifood.RATE_LIMIT`).
 
 The client enforces that rate: requests go out one at a time, spaced at
-least one second apart, retries included; cache hits do not wait. Every
+least one second apart, retries included. Every
 client in a Python process shares this one budget. To slow down, pass a
 lower rate, e.g. `AgrifoodClient(requests_per_second=0.5)`. Asking for more
 than one per second raises `RateLimitError`; `None` or `0` means one per
@@ -360,7 +344,7 @@ exits with code 1.
 ## Logging
 
 The library logs to the `pyagrifood` logger and stays silent until you attach
-a handler. Requests, cache hits, throttle sleeps and each chunk go out at
+a handler. Requests, throttle sleeps and each chunk go out at
 `DEBUG`; retries after a 429/5xx answer at `WARNING`; one summary line per
 fetch, export or incremental update at `INFO`.
 

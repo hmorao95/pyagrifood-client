@@ -118,13 +118,13 @@ def fake() -> FakeAgrifood:
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, fake: FakeAgrifood) -> AgrifoodClient:
-    """A cache-free client answered by the fake service."""
+    """A client answered by the fake service."""
     monkeypatch.setattr(
         AgrifoodClient,
         "_request",
         lambda self, endpoint, params=(): fake.request(endpoint, params),
     )
-    return AgrifoodClient(cache_dir=None, requests_per_second=None)
+    return AgrifoodClient(requests_per_second=None)
 
 
 # --------------------------------------------------------------------------- #
@@ -366,7 +366,7 @@ def test_chunks_keep_new_year_weeks_once(
         "_request",
         lambda self, endpoint, params=(): fake.request(endpoint, params),
     )
-    client = AgrifoodClient(cache_dir=None, requests_per_second=None)
+    client = AgrifoodClient(requests_per_second=None)
     frame = client.pigmeat_prices("2024-12-15", "2025-01-12", "ES", pig_classes="R")
     assert [(q["beginDate"], q["endDate"]) for _, q in fake.calls] == [
         ("15/12/2024", "12/01/2025"),
@@ -742,7 +742,7 @@ def test_query(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# HTTP layer and cache
+# HTTP layer
 # --------------------------------------------------------------------------- #
 class FakeResponse:
     """A minimal stand-in for :class:`requests.Response`."""
@@ -778,44 +778,41 @@ class FakeSession:
         return self.responses.pop(0)
 
 
-def _session_client(
-    session: FakeSession, tmp_path: Path | None = None, **kwargs: Any
-) -> AgrifoodClient:
+def _session_client(session: FakeSession, **kwargs: Any) -> AgrifoodClient:
     """Build a client on a fake session (its sleeps are recorded, not slept)."""
     return AgrifoodClient(
-        cache_dir=tmp_path,
         requests_per_second=None,
         session=cast("requests.Session", session),
         **kwargs,
     )
 
 
-def test_request_caches_answers(tmp_path: Path) -> None:
-    """Answers, "No results found" included, are cached on disk."""
+def test_request_answers_and_never_caches() -> None:
+    """Answers and "No results found" are decoded; repeats go to the API again."""
     session = FakeSession(
         FakeResponse(200, _load("dairy_prices")),
         FakeResponse(404, _load("error_no_data")),
+        FakeResponse(200, _load("dairy_prices")),
+        FakeResponse(404, _load("error_no_data")),
     )
-    client = _session_client(session, tmp_path)
+    client = _session_client(session)
     params = [("memberStateCodes", "NL")]
     assert client._request("dairy/prices", params) == _load("dairy_prices")
     call = session.calls[0]
     assert call["url"] == "https://api.tech.ec.europa.eu/agrifood/api/dairy/prices"
     assert call["params"] == params
     assert client._request("rice/prices", params) is None
-    again = _session_client(session, tmp_path)
-    assert again._request("dairy/prices", params) == _load("dairy_prices")
-    assert again._request("rice/prices", params) is None
-    assert len(session.calls) == 2
-    assert len(list(tmp_path.iterdir())) == 2
+    assert client._request("dairy/prices", params) == _load("dairy_prices")
+    assert client._request("rice/prices", params) is None
+    assert len(session.calls) == 4
+    assert not hasattr(client, "cache_dir")
 
 
-def test_default_session_and_cache_dir(fake_home: Path) -> None:
-    """Default session, cache directory and repr."""
+def test_default_session_and_repr() -> None:
+    """Default session and repr."""
     client = AgrifoodClient()
-    assert client.cache_dir == fake_home / ".cache" / "pyagrifood"
     assert "eu-agrifood-api" in str(client.session.headers["User-Agent"])
-    assert repr(client).endswith("chunk_years=1)")
+    assert repr(client) == "AgrifoodClient(timeout=120.0, chunk_years=1)"
     with pytest.raises(ValueError, match="chunk_years"):
         AgrifoodClient(chunk_years=0)
 
@@ -888,21 +885,21 @@ def test_rate_limit_default_is_one_per_second() -> None:
     assert RATE_LIMIT.interval == pytest.approx(1.0)
     assert "no published limit" in RATE_LIMIT.source
     for rate in (None, 0, 1.0):
-        client = AgrifoodClient(cache_dir=None, requests_per_second=rate)
+        client = AgrifoodClient(requests_per_second=rate)
         assert client._throttle.interval == pytest.approx(1.0)
-    assert AgrifoodClient(cache_dir=None)._throttle.interval == pytest.approx(1.0)
+    assert AgrifoodClient()._throttle.interval == pytest.approx(1.0)
 
 
 def test_rate_limit_allows_slower_but_not_faster() -> None:
     """A slower rate is kept; a faster one raises at construction."""
-    slow = AgrifoodClient(cache_dir=None, requests_per_second=0.25)
+    slow = AgrifoodClient(requests_per_second=0.25)
     assert slow._throttle.interval == pytest.approx(4.0)
     with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
-        AgrifoodClient(cache_dir=None, requests_per_second=2)
+        AgrifoodClient(requests_per_second=2)
 
 
 def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
-    """Requests from any client are spaced a second apart; cache hits never wait."""
+    """Requests from any client are spaced a second apart."""
     session = FakeSession(FakeResponse(200, []), FakeResponse(200, []))
     first = _session_client(session)
     second = _session_client(session)
@@ -912,14 +909,14 @@ def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
     assert sleeps == [pytest.approx(1.0, abs=0.05)]
 
 
-def test_cache_hits_do_not_wait(tmp_path: Path, sleeps: list[float]) -> None:
-    """A cached answer is served without touching the throttle."""
-    session = FakeSession(FakeResponse(200, []))
-    client = _session_client(session, tmp_path)
+def test_repeat_requests_are_throttled(sleeps: list[float]) -> None:
+    """With no cache, a repeat request is sent again and waits its turn."""
+    session = FakeSession(FakeResponse(200, []), FakeResponse(200, []))
+    client = _session_client(session)
     assert client._request("a") == []
     assert client._request("a") == []
-    assert len(session.calls) == 1
-    assert sleeps == []
+    assert len(session.calls) == 2
+    assert sleeps == [pytest.approx(1.0, abs=0.05)]
 
 
 def test_retries_wait_on_throttle(sleeps: list[float]) -> None:
@@ -1297,9 +1294,9 @@ def test_version_matches_citation() -> None:
 # Live smoke test (opt in with -m live)
 # --------------------------------------------------------------------------- #
 @pytest.mark.live
-def test_live_prices(tmp_path: Path) -> None:
+def test_live_prices() -> None:
     """French wheat prices and the cereal products from the real API."""
-    client = AgrifoodClient(cache_dir=tmp_path)
+    client = AgrifoodClient()
     assert "BLTPAN" in set(client.codes("cereals", "product_codes")["product_code"])
     wheat = client.cereal_prices(
         "2025-09-01", "2025-09-14", "FR", product_codes="BLTPAN", tidy=True

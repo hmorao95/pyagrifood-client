@@ -19,8 +19,6 @@ Exports:
     BASE_URL: Root of the Agri-food API.
     RATE_LIMIT: The request limit every client keeps to (one per second).
     RateLimitError: Raised when a client is asked to go faster.
-    DEFAULT_CACHE_DIR: Default ``cache_dir`` (``~/.cache/pyagrifood``); pass
-        ``cache_dir=None`` instead to turn the on-disk cache off.
     main: Entry point for the ``python-fire`` command-line interface.
 """
 
@@ -29,7 +27,6 @@ from __future__ import annotations
 from pyagrifood.core import (
     BASE_URL,
     DATASETS,
-    DEFAULT_CACHE_DIR,
     MEMBER_STATES,
     RATE_LIMIT,
     AgrifoodClient,
@@ -43,7 +40,6 @@ from pyagrifood.core import (
 __all__ = [
     "BASE_URL",
     "DATASETS",
-    "DEFAULT_CACHE_DIR",
     "MEMBER_STATES",
     "RATE_LIMIT",
     "AgrifoodClient",

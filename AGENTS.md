@@ -15,7 +15,7 @@ lists. The import package is `pyagrifood`. It mirrors the design of
 [`eia-api`](https://github.com/hmorao95/eia-api): one client class
 (`AgrifoodClient`), typed pandas DataFrames with an opt-in tidy shape and
 polars output, date-range chunking, CSV/Excel/Parquet/JSON export,
-incremental CSV updates, an on-disk cache and a python-fire CLI.
+incremental CSV updates and a python-fire CLI. There is no response cache.
 
 Layout:
 
@@ -30,8 +30,7 @@ Layout:
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
 pinned by git tag in `pyproject.toml`: the package logger, the CLI log
-handlers and the `main()` runner, the `DEFAULT_CACHE_DIR` sentinel and the
-disk cache, retries and the throttle, the User-Agent, period parsing,
+handlers and the `main()` runner, retries and the throttle, the User-Agent, period parsing,
 `snake`, the tidy frame and polars conversion, the incremental helpers
 (`read_existing`, `select_new`, `upsert`), the file writer and the Fire
 helpers. Fix shared bugs there, release a tag, then bump the pin here.
@@ -99,7 +98,7 @@ path, e.g.
 - Answers are bare JSON lists (records, or plain strings for most code
   lists); there is no paging. A query matching nothing is an HTTP 404 with
   an `APIError` body ("No results found for the selected parameter(s)"):
-  `_request` returns (and caches) `None`. An unknown service is a different
+  `_request` returns `None`. An unknown service is a different
   404 (`"message": "Runtime Error"`, `"description": "No matching resource
   ..."`), which is an error.
 - Malformed parameters (ISO dates, `marketingYears=2024`) are HTTP 500 with a
@@ -133,9 +132,8 @@ time.
   choke point, which handles caching, retries and error messages. Tests mock
   that method (or put a fake session underneath); never hit the network in the
   default test run.
-- **Cache**: `cache_dir` defaults to the `DEFAULT_CACHE_DIR` sentinel, which
-  the constructor resolves to `~/.cache/pyagrifood`; `cache_dir=None` (or `""`)
-  means no on-disk cache. Never resolve the home directory at import.
+- **No caching**: the client never stores API answers on disk (provider terms
+  restrict storing their content); do not add a response cache back.
 - **New datasets**: add a `Dataset` to `_DATASET_LIST` (filters, dims,
   measures, code lists, `period` and `dates`), a fixture named after the
   service path, and tests; a shortcut method only for a main sector series.
@@ -144,8 +142,6 @@ time.
 
 ## Tests
 
-- `tests/conftest.py` points `Path.home` at a temporary directory for every
-  test (autouse `fake_home`), so no test touches the real `~/.cache`.
 - Feed the fake service in `tests/test_pyagrifood.py` (`FakeAgrifood.request`,
   which reads the fixture for a service path, or an override in
   `fake.tables`, and applies the member-state, year and containment date

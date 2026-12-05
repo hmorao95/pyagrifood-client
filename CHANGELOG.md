@@ -28,6 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   v0.2.10): the shared, limit-bound throttle, and a server's `Retry-After`
   of up to 120 s is waited out in full instead of being cut to 30 s.
 
+### Removed
+
+- **Breaking:** the on-disk response cache is gone. Provider terms restrict
+  storing their content, so the wrapper no longer keeps API answers on disk
+  by itself. Removed: the `cache_dir` and `cache_ttl_hours` arguments of
+  `AgrifoodClient` (and its `cache_dir` attribute; `repr()` now shows the
+  timeout) and the `DEFAULT_CACHE_DIR` constant (no longer exported from
+  `pyagrifood`). Every call now goes to the API; a repeat of the same request,
+  "No results found" answers included, is sent again. The one-request-per-second
+  limit (`RATE_LIMIT`, enforced by the shared throttle) still applies to every
+  request, so repeated calls now take longer. Old cache folders (by default
+  `~/.cache/pyagrifood`) are no longer read and can be deleted by hand.
+
 ## [0.1.4] - 2026-12-01
 
 ### Fixed

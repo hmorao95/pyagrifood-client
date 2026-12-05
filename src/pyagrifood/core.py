@@ -38,8 +38,8 @@ member states and code lists (:meth:`~AgrifoodClient.codes`), fetches prices
 (:meth:`~AgrifoodClient.trade`) into typed pandas frames with an opt-in tidy
 shape and polars output, reads any other service
 (:meth:`~AgrifoodClient.query`), writes CSV/Excel/Parquet/JSON, keeps a tidy
-CSV current (:meth:`~AgrifoodClient.update_csv`) and caches raw answers on
-disk.
+CSV current (:meth:`~AgrifoodClient.update_csv`). Every call goes to the API;
+nothing is stored on disk unless you export it.
 
 The module also defines a small :class:`_Cli` facade that `python-fire
 <https://github.com/google/python-fire>`_ turns into a command-line interface.
@@ -66,15 +66,14 @@ import math  # Spots NaN filter values.
 import re  # Price strings, month names and endpoint paths.
 from collections.abc import Iterable  # Tells one filter value from several.
 from dataclasses import dataclass  # Builds the immutable registry types.
-from pathlib import Path  # Cross-platform paths for the cache and outputs.
+from pathlib import Path  # Cross-platform paths for the outputs.
 from typing import TYPE_CHECKING, Any, Literal, overload
 from urllib.parse import parse_qsl  # Reads the CLI's query parameters.
 
 import pandas as pd  # The tabular data type returned throughout.
 import requests  # HTTP client for the Agri-food API.
 
-# Shared plumbing of the wrappers (logging, cache, retries, frames, CLI).
-from wrapkit.cache import DEFAULT_CACHE_DIR, DiskCache, resolve_cache_dir
+# Shared plumbing of the wrappers (logging, retries, frames, CLI).
 from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
 from wrapkit.frames import as_polars as _to_polars
 from wrapkit.frames import period_end, period_start, snake, tidy_frame
@@ -97,7 +96,6 @@ if TYPE_CHECKING:
     from typing import TypeAlias
 
     import polars as pl
-    from wrapkit.cache import CacheDir
     from wrapkit.io import FrameFormat
 
     #: A filter value: one code or several.
@@ -110,7 +108,6 @@ if TYPE_CHECKING:
 __all__ = [
     "BASE_URL",
     "DATASETS",
-    "DEFAULT_CACHE_DIR",
     "MEMBER_STATES",
     "RATE_LIMIT",
     "AgrifoodClient",
@@ -121,7 +118,7 @@ __all__ = [
     "main",
 ]
 
-# Package name, also the cache directory under ``~/.cache``.
+# Package name, also the logger name.
 _PACKAGE = "pyagrifood"
 
 # Distribution name, for the polars install hint.
@@ -1393,20 +1390,15 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
 
     One instance lists the datasets, member states and code lists and pulls
     prices, production and weekly trade into typed DataFrames, fetching long
-    date ranges in calendar-year chunks. Retries, a request throttle and an
-    on-disk cache of raw answers are handled internally. No API key is
-    needed.
+    date ranges in calendar-year chunks. Retries and a request throttle are
+    handled internally; every call goes to the API and no answer is stored on
+    disk. No API key is needed.
 
     Args:
-        cache_dir (str | Path | None): Directory for cached JSON answers.
-            Defaults to :data:`DEFAULT_CACHE_DIR`, i.e. ``~/.cache/pyagrifood``
-            (resolved when the client is built). ``None`` (or ``""``)
-            disables on-disk caching.
-        cache_ttl_hours (float): How long a cached answer stays fresh.
         timeout (float): Per-request timeout in seconds; the trade services
             can take half a minute.
-        requests_per_second (float | None): Network requests per second
-            (cache hits never wait). ``None`` or ``0`` means the limit,
+        requests_per_second (float | None): Network requests per second.
+            ``None`` or ``0`` means the limit,
             :data:`RATE_LIMIT` (one per second); a slower rate is allowed, a
             faster one raises :class:`RateLimitError`. The throttle cannot be
             turned off.
@@ -1418,8 +1410,6 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
 
     def __init__(
         self,
-        cache_dir: CacheDir = DEFAULT_CACHE_DIR,
-        cache_ttl_hours: float = 24.0,
         timeout: float = 120.0,
         requests_per_second: float | None = None,
         max_retries: int = 4,
@@ -1430,10 +1420,6 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         Initialise the client; performs no network access.
 
         Args:
-            cache_dir (str | Path | None): Where to cache answers; omit it (or
-                pass :data:`DEFAULT_CACHE_DIR`) for the default, ``None`` to
-                disable disk caching.
-            cache_ttl_hours (float): Freshness window for cached answers.
             timeout (float): Per-request timeout in seconds.
             requests_per_second (float | None): Network requests per second;
                 ``None`` for :data:`RATE_LIMIT`. A faster rate raises
@@ -1449,8 +1435,6 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         if chunk_years < 1:
             msg = f"chunk_years must be at least 1, got {chunk_years}."
             raise ValueError(msg)
-        self.cache_dir = resolve_cache_dir(cache_dir, _PACKAGE)
-        self._cache = DiskCache(self.cache_dir, cache_ttl_hours * 3600.0, logger=_log)
         self.timeout = timeout
         self.chunk_years = chunk_years
         self._policy = RetryPolicy(
@@ -1469,15 +1453,14 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         Describe the client.
 
         Returns:
-            str: ``AgrifoodClient(cache_dir=..., chunk_years=...)``.
+            str: ``AgrifoodClient(timeout=..., chunk_years=...)``.
         """
         return (
-            f"AgrifoodClient(cache_dir={self.cache_dir!r}, "
-            f"chunk_years={self.chunk_years})"
+            f"AgrifoodClient(timeout={self.timeout!r}, chunk_years={self.chunk_years})"
         )
 
     # ------------------------------------------------------------------ #
-    # HTTP + cache
+    # HTTP
     # ------------------------------------------------------------------ #
     def _request(
         self, endpoint: str, params: Sequence[tuple[str, str]] = ()
@@ -1485,10 +1468,10 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         """
         Perform one GET below :data:`BASE_URL` and return the decoded JSON list.
 
-        Serves a fresh cached answer when one exists; otherwise calls the API
-        (retrying 429/502/503/504 answers and dropped connections), turns an
-        HTTP error into a short message and caches the answer. The "No results
-        found" 404 is not an error: it comes back (and is cached) as ``None``.
+        Calls the API (retrying 429/502/503/504 answers and dropped
+        connections) and turns an HTTP error into a short message. Nothing is
+        stored on disk. The "No results found" 404 is not an error: it comes
+        back as ``None``.
 
         Args:
             endpoint (str): Service below the base URL, e.g. ``"cereal/prices"``.
@@ -1503,9 +1486,6 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
                 other than a JSON list.
         """
         url = f"{BASE_URL}/{endpoint}"
-        hit, cached = self._cache.get(url, params)
-        if hit:
-            return cached if isinstance(cached, list) else None
         _log.debug("GET %s %s", endpoint, loggable(params, ()))
         resp = get_with_retries(
             self.session,
@@ -1535,7 +1515,6 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         else:
             msg = f"Unexpected answer for {endpoint}: {(resp.text or '')[:200]}"
             raise RuntimeError(msg)
-        self._cache.put(url, params, payload)
         return payload
 
     def query(
