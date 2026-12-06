@@ -618,7 +618,7 @@ def test_polars_missing_gives_hint(
 ) -> None:
     """Without polars installed, as_polars=True says how to install it."""
     monkeypatch.setitem(sys.modules, "polars", None)
-    with pytest.raises(ImportError, match=r"eu-agrifood-api\[polars\]"):
+    with pytest.raises(ImportError, match=r"pyagrifood-client\[polars\]"):
         client.prices("dairy", as_polars=True)
 
 
@@ -811,7 +811,7 @@ def test_request_answers_and_never_caches() -> None:
 def test_default_session_and_repr() -> None:
     """Default session and repr."""
     client = AgrifoodClient()
-    assert "eu-agrifood-api" in str(client.session.headers["User-Agent"])
+    assert "pyagrifood-client" in str(client.session.headers["User-Agent"])
     assert repr(client) == "AgrifoodClient(timeout=120.0, chunk_years=1)"
     with pytest.raises(ValueError, match="chunk_years"):
         AgrifoodClient(chunk_years=0)
@@ -1247,7 +1247,7 @@ def test_main_turns_errors_into_exit_code(
     cli: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Expected errors print one line and exit 1."""
-    monkeypatch.setattr(sys, "argv", ["eu-agrifood-api", "prices", "nosuch"])
+    monkeypatch.setattr(sys, "argv", ["pyagrifood-client", "prices", "nosuch"])
     with pytest.raises(SystemExit) as excinfo:
         core.main()
     assert excinfo.value.code == 1

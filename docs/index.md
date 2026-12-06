@@ -1,4 +1,4 @@
-# eu-agrifood-api
+# pyagrifood-client
 
 A small, typed Python wrapper for the European Commission's Agri-food Data
 Portal: EU weekly and monthly market prices by product, member state and

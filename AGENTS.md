@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`eu-agrifood-api` is a small, typed Python wrapper for the API of the
+`pyagrifood-client` is a small, typed Python wrapper for the API of the
 European Commission's Agri-food Data Portal (DG AGRI,
 `api.tech.ec.europa.eu/agrifood/api`, keyless JSON): EU weekly and monthly
 market prices by product, member state and market stage for cereals, rice,
@@ -47,7 +47,7 @@ mapping (`_to_tidy`) and the CLI commands (dataset filters arrive as Fire
 
 ```bash
 uv sync
-uv run eu-agrifood-api --help
+uv run pyagrifood-client --help
 ```
 
 No API key is needed.
@@ -142,6 +142,14 @@ time.
 - CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
 - Add tests for every new behavior; keep coverage healthy.
 
+## Citation and data terms
+
+Keep `CITATION.cff` and the README citation in step with each release (the
+author e-mail is the GitHub no-reply address), and keep the README "Data and
+terms" section true: the MIT License covers the code only, the European
+Commission's reuse terms and credit line are stated, and nothing that DG AGRI's
+terms forbid redistributing is committed or shipped in the package.
+
 ## Git and releases
 
 - Work on a branch (`feature/…`, `fix/…`, `chore/…`), open a PR, and squash-merge
@@ -151,6 +159,8 @@ time.
   version; bump the version in `pyproject.toml`, `CITATION.cff`, the README
   citation and `uv.lock` (`uv lock`); commit, push, wait for CI; then
   `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- Releases are GitHub releases only: the package is not on PyPI (it depends on
-  wrapkit by git tag), so a GitHub release does **not** publish anywhere.
-  `.github/workflows/publish.yml` runs only by hand.
+- The package is published to PyPI as `pyagrifood-client`: publishing a GitHub release
+  runs `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI
+  Trusted Publishing, no token; environment `pypi`), which first checks that
+  the tag, `pyproject.toml` and `CITATION.cff` versions agree. It can also be
+  run by hand (`workflow_dispatch`).

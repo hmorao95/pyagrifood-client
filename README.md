@@ -1,12 +1,13 @@
-# eu-agrifood-api
+# pyagrifood-client
 
-[![CI](https://github.com/hmorao95/eu-agrifood-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/eu-agrifood-api/actions/workflows/ci.yml)
+[![Tests](https://github.com/hmorao95/pyagrifood-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyagrifood-client/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pyagrifood-client.svg)](https://pypi.org/project/pyagrifood-client/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)
+![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
 A small, typed Python wrapper for the API of the European Commission's
 [Agri-food Data Portal](https://agridata.ec.europa.eu/) (DG AGRI): the EU
@@ -44,29 +45,29 @@ No API key is needed.
 
 ## Quickstart
 
-You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/) installed.
+Install from PyPI (Python 3.12 or newer):
 
 ```bash
-git clone https://github.com/hmorao95/eu-agrifood-api.git
-cd eu-agrifood-api
-uv sync
-
-# What is there, and which filters each series takes
-uv run eu-agrifood-api datasets
-uv run eu-agrifood-api codes cereals product_codes
-
-# Weekly French breadmaking wheat prices since 2020, tidy, saved to outputs/
-uv run eu-agrifood-api prices cereals --start 2020 --member-states FR --product-codes BLTPAN --tidy --out wheat.csv
+uv add pyagrifood-client               # in a uv project
+pip install pyagrifood-client          # or with pip
+uv add "pyagrifood-client[polars]"     # with polars output
 ```
 
-A bare output filename is written into the repo's `outputs/` folder (its
-contents are gitignored). Pass a path with a directory to write elsewhere.
+Then, in a uv project (after `pip install`, drop the `uv run`):
 
-The package is not on PyPI. It depends on
-[wrapkit](https://github.com/hmorao95/wrapkit), which is installed from GitHub
-by tag, so install it from a clone (as above) or from GitHub. The import name
-is `pyagrifood`.
+```bash
+# What is there, and which filters each series takes
+uv run pyagrifood-client datasets
+uv run pyagrifood-client codes cereals product_codes
+
+# Weekly French breadmaking wheat prices since 2020, tidy, saved to outputs/
+uv run pyagrifood-client prices cereals --start 2020 --member-states FR --product-codes BLTPAN --tidy --out wheat.csv
+```
+
+A bare output filename is written into an `outputs/` folder in the current
+directory. Pass a path with a directory to write elsewhere.
+
+The import name is `pyagrifood`.
 
 ## Usage from Python
 
@@ -289,7 +290,7 @@ field of the API, in snake_case, typed, with `date` first and rows sorted by
 
 ### Polars
 
-With the extra installed (`eu-agrifood-api[polars]`), `as_polars=True` on
+With the extra installed (`pyagrifood-client[polars]`), `as_polars=True` on
 `prices`, `production` and `trade` returns a `polars.DataFrame`, with or
 without `tidy`. The sector shortcuts return pandas.
 
@@ -314,25 +315,25 @@ delta = client.new_observations(
 
 ## Command line
 
-Every method of the CLI is a subcommand; run `uv run eu-agrifood-api --help`.
+Every method of the CLI is a subcommand; run `uv run pyagrifood-client --help`.
 
 ```bash
-uv run eu-agrifood-api datasets
-uv run eu-agrifood-api datasets --kind production
-uv run eu-agrifood-api member-states
-uv run eu-agrifood-api codes cereals stage_codes
-uv run eu-agrifood-api codes trade sectors
+uv run pyagrifood-client datasets
+uv run pyagrifood-client datasets --kind production
+uv run pyagrifood-client member-states
+uv run pyagrifood-client codes cereals stage_codes
+uv run pyagrifood-client codes trade sectors
 
-uv run eu-agrifood-api prices cereals --start 2024 --member-states FR,DE --product-codes BLTPAN,MAI --tidy
-uv run eu-agrifood-api prices pigmeat --start 2024-06 --member-states ES --pig-classes E --out pigs.xlsx
-uv run eu-agrifood-api prices cereals --member-states FR --marketing-years 2025/2026 --weeks 1,2,3
-uv run eu-agrifood-api prices fertiliser --start 2020 --tidy --out fert.parquet
+uv run pyagrifood-client prices cereals --start 2024 --member-states FR,DE --product-codes BLTPAN,MAI --tidy
+uv run pyagrifood-client prices pigmeat --start 2024-06 --member-states ES --pig-classes E --out pigs.xlsx
+uv run pyagrifood-client prices cereals --member-states FR --marketing-years 2025/2026 --weeks 1,2,3
+uv run pyagrifood-client prices fertiliser --start 2020 --tidy --out fert.parquet
 
-uv run eu-agrifood-api production cereals --start 2015 --member-states FR --crops Barley --tidy
-uv run eu-agrifood-api trade export --member-states FR --sectors Cereals --marketing-years 2025/2026 --weeks 10
+uv run pyagrifood-client production cereals --start 2015 --member-states FR --crops Barley --tidy
+uv run pyagrifood-client trade export --member-states FR --sectors Cereals --marketing-years 2025/2026 --weeks 10
 
-uv run eu-agrifood-api query organic/prices --params "years=2024&memberStateCodes=FR"
-uv run eu-agrifood-api update-csv wheat.csv cereals --start 2010 --member-states FR --product-codes BLTPAN
+uv run pyagrifood-client query organic/prices --params "years=2024&memberStateCodes=FR"
+uv run pyagrifood-client update-csv wheat.csv cereals --start 2010 --member-states FR --product-codes BLTPAN
 ```
 
 A dataset's filters are flags (`--product-codes`, `--pig-classes`,
@@ -359,10 +360,10 @@ On the command line, two flags work with any command (before or after it):
 
 ```bash
 # Colored log lines on stderr; stdout keeps only the command's output
-uv run eu-agrifood-api prices dairy --start 2024 --log-level info
+uv run pyagrifood-client prices dairy --start 2024 --log-level info
 
 # Also append a full DEBUG log with timestamps (bare names go to outputs/)
-uv run eu-agrifood-api update-csv pigs.csv pigmeat --member-states ES --start 2015 --log-file agrifood.log
+uv run pyagrifood-client update-csv pigs.csv pigmeat --member-states ES --start 2015 --log-file agrifood.log
 ```
 
 `--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
@@ -395,10 +396,10 @@ The package needs Python 3.12 or later. In a clone, `uv sync` uses Python
 
 ## Citation
 
-If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
+If you use this wrapper, please cite it (see `CITATION.cff`):
 
-> Morão, H. (2026). *eu-agrifood-api* (v0.2.0) [Software].
-> https://github.com/hmorao95/eu-agrifood-api
+> Morão, H. (2026). *pyagrifood-client* (v0.2.0) [Software].
+> https://github.com/hmorao95/pyagrifood-client
 
 Please also credit the data source: European Commission, Directorate-General
 for Agriculture and Rural Development, Agri-food Data Portal
@@ -406,7 +407,7 @@ for Agriculture and Rural Development, Agri-food Data Portal
 
 ## Data and terms
 
-The MIT License ([LICENSE](LICENSE)) covers this code only, not the data.
+The MIT License (`LICENSE`) covers this code only, not the data.
 
 Data: © European Union, European Commission, Directorate-General for
 Agriculture and Rural Development (DG AGRI),
@@ -425,5 +426,5 @@ The portal's own legal notice could not be read on 2026-12-05; the terms
 above are the Commission's general ones.
 
 The test fixtures are real portal answers; their source and changes are in
-[tests/fixtures/NOTICE.md](tests/fixtures/NOTICE.md). This project is not
+`tests/fixtures/NOTICE.md`. This project is not
 affiliated with or endorsed by the European Commission.

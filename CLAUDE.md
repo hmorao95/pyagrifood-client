@@ -13,5 +13,7 @@ Key reminders for this repo:
 - Be polite to the Agri-food API: small, filtered, sequential requests; the test
   suite never touches the network.
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`, the README
-  citation and `uv.lock` together; releases are GitHub-only (not on
-  PyPI; `publish.yml` is run by hand).
+  citation and `uv.lock` together; publishing a GitHub release uploads to
+  PyPI (`publish.yml`).
+- Citation and data terms: keep `CITATION.cff`, the README citation and the README
+  "Data and terms" section up to date; commit or ship nothing that DG AGRI's terms forbid redistributing (the fixtures are credited in `tests/fixtures/NOTICE.md`).

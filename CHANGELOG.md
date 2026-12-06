@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Renamed to `pyagrifood-client` (was `eu-agrifood-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
+- Published to PyPI as `pyagrifood-client`; wrapkit now comes from PyPI
+  (`wrapkit>=0.4,<0.5`).
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10
   reached end of life in October 2026); 3.10 and 3.11 users keep the last
   release that supports them. CI runs on 3.12.
@@ -174,9 +177,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Network-mocked test suite with fixtures trimmed from live answers, one
   opt-in live test, Sphinx docs.
 
-[Unreleased]: https://github.com/hmorao95/eu-agrifood-api/compare/v0.1.4...HEAD
-[0.1.4]: https://github.com/hmorao95/eu-agrifood-api/compare/v0.1.3...v0.1.4
-[0.1.3]: https://github.com/hmorao95/eu-agrifood-api/compare/v0.1.2...v0.1.3
-[0.1.2]: https://github.com/hmorao95/eu-agrifood-api/compare/v0.1.1...v0.1.2
-[0.1.1]: https://github.com/hmorao95/eu-agrifood-api/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/hmorao95/eu-agrifood-api/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/hmorao95/pyagrifood-client/releases/tag/v0.1.0

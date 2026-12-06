@@ -3,7 +3,7 @@ Module entry point enabling ``python -m pyagrifood``.
 
 Running the package as a module delegates to :func:`pyagrifood.core.main`,
 which launches the Fire-generated command-line interface, the same as the
-``eu-agrifood-api`` console script.
+``pyagrifood-client`` console script.
 """
 
 from __future__ import annotations

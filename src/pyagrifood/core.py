@@ -55,9 +55,9 @@ Example:
     >>> client.production("cereals", "2020", "2024", crops="Barley")
 
 Command line:
-    eu-agrifood-api datasets
-    eu-agrifood-api prices cereals --start 2024 --member-states FR --product-codes BLTPAN --tidy
-    eu-agrifood-api update-csv pigs.csv pigmeat --member-states ES --start 2015
+    pyagrifood-client datasets
+    pyagrifood-client prices cereals --start 2024 --member-states FR --product-codes BLTPAN --tidy
+    pyagrifood-client update-csv pigs.csv pigmeat --member-states ES --start 2015
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ __all__ = [
 _PACKAGE = "pyagrifood"
 
 # Distribution name, for the polars install hint.
-_DIST = "eu-agrifood-api"
+_DIST = "pyagrifood-client"
 
 #: Root of the Agri-food Data Portal API (the ``api.tech.ec.europa.eu`` domain;
 #: the older ``ec.europa.eu/agrifood/api`` addresses redirect there).
@@ -129,7 +129,7 @@ BASE_URL = "https://api.tech.ec.europa.eu/agrifood/api"
 
 # Browser-like User-Agent naming this project.
 _USER_AGENT = user_agent(
-    "eu-agrifood-api", "0.1", "https://github.com/hmorao95/eu-agrifood-api"
+    "pyagrifood-client", "0.1", "https://github.com/hmorao95/pyagrifood-client"
 )
 
 #: The portal's request limit. Its API guide says only "We have in place a rate
@@ -3050,7 +3050,7 @@ def main() -> None:
     """
     run(
         _Cli,
-        name="eu-agrifood-api",
+        name="pyagrifood-client",
         logger=_log,
         expected=(ValueError, RuntimeError, requests.RequestException),
         bool_flags=_BOOL_FLAGS,
