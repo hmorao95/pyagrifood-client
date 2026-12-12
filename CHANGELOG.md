@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
   v0.2.10): the shared, limit-bound throttle, and a server's `Retry-After`
   of up to 120 s is waited out in full instead of being cut to 30 s.
+- Pre-commit hooks are pinned to commit SHAs, with ruff and codespell at the
+  versions in `uv.lock`. New hooks check `pyproject.toml`
+  (validate-pyproject), that `uv.lock` is current (uv-lock) and the GitHub
+  workflows (zizmor, actionlint, check-github-workflows).
+- An `.editorconfig` and a pull-request template are added.
 
 ### Removed
 
@@ -47,6 +52,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   limit (`RATE_LIMIT`, enforced by the shared throttle) still applies to every
   request, so repeated calls now take longer. Old cache folders (by default
   `~/.cache/pyagrifood`) are no longer read and can be deleted by hand.
+
+### Security
+
+- Workflow actions are pinned to commit SHAs, and `actions/checkout` no
+  longer leaves the job's GitHub token in the checkout
+  (`persist-credentials: false`); no job pushes. The CI workflow's token is
+  read-only (`permissions: contents: read`), and in the docs workflow only
+  the deploy job may write to Pages.
+- Dependabot proposes only releases at least seven days old (`cooldown`);
+  security updates are not delayed.
 
 ## [0.1.4] - 2026-12-01
 
