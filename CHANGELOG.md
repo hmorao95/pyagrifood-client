@@ -21,6 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`
   workbook under it.
+- Code moved from `core.py` to the standard wrapper layout: `cli.py` (the
+  Fire CLI, `main()` and the new console-script entry point `cli()`),
+  `client.py` (`AgrifoodClient`, `BASE_URL`, `RATE_LIMIT`), `exceptions.py`
+  (`RateLimitError`), `models.py` (`Dataset`, `Measure`, `CodeList`),
+  `datasets.py` (`DATASETS`, `MEMBER_STATES`), `query.py`, `frames.py` and
+  `incremental.py`; `__version__` is set in `__init__.py`. The console
+  script now targets `pyagrifood.cli:cli`. Public imports from `pyagrifood`
+  are unchanged. The docs gain Installation and Usage pages, taken from the
+  README, and the tests are split into one `test_<module>.py` per module.
 - Renamed to `pyagrifood-client` (was `eu-agrifood-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
 - Published to PyPI as `pyagrifood-client`; wrapkit now comes from PyPI
   (`wrapkit>=0.4,<0.5`).

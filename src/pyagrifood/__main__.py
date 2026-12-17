@@ -1,14 +1,10 @@
 """
-Module entry point enabling ``python -m pyagrifood``.
+Run the command-line interface as ``python -m pyagrifood``.
 
-Running the package as a module delegates to :func:`pyagrifood.core.main`,
-which launches the Fire-generated command-line interface, the same as the
-``pyagrifood-client`` console script.
+The ``pyagrifood-client`` console script runs the same :func:`pyagrifood.cli.cli`.
 """
 
-from __future__ import annotations
-
-from pyagrifood.core import main
+from pyagrifood.cli import cli
 
 if __name__ == "__main__":
-    main()
+    cli()

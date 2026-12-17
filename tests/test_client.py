@@ -1,264 +1,70 @@
-"""Unit tests for :mod:`pyagrifood`.
+"""
+Tests for :mod:`pyagrifood.client`: prices, production, trade, code lists, HTTP.
 
-The tests never touch the network. A small in-memory Agri-food service, fed
-with trimmed answers captured from the live API (``tests/fixtures``, one file
-per service path), mimics the member-state, year and ``beginDate``/``endDate``
-filters (a row is returned only when its whole period lies inside the range);
-it answers the client through :meth:`AgrifoodClient._request` (the single HTTP
-choke point), or a fake ``requests.Session`` is put underneath that method.
+The tests never touch the network. A small in-memory Agri-food service
+(``fakes.py``), fed with trimmed answers captured from the live API
+(``tests/fixtures``, one file per service path), mimics the member-state, year
+and ``beginDate``/``endDate`` filters (a row is returned only when its whole
+period lies inside the range); it answers the client through
+:meth:`AgrifoodClient._request` (the single HTTP choke point), or a fake
+``requests.Session`` is put underneath that method.
 """
 
 from __future__ import annotations
 
 import json
-import logging
-import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
-import fire
 import pandas as pd
-import polars as pl
 import pytest
 import requests
 
+from fakes import FakeAgrifood, load
 from pyagrifood import (
     DATASETS,
     MEMBER_STATES,
     RATE_LIMIT,
     AgrifoodClient,
     RateLimitError,
-    core,
+    datasets,
+    incremental,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-FIXTURES = Path(__file__).parent / "fixtures"
-
-
-def _load(name: str) -> Any:
-    """Read one fixture file."""
-    return json.loads((FIXTURES / f"{name}.json").read_text("utf-8"))
-
-
-def _day(text: str) -> pd.Timestamp:
-    """Parse an API date."""
-    return pd.Timestamp(pd.to_datetime(text, format="%d/%m/%Y"))
-
-
-# --------------------------------------------------------------------------- #
-# A fake Agri-food service
-# --------------------------------------------------------------------------- #
-class FakeAgrifood:
-    """An in-memory stand-in for the Agri-food services."""
-
-    def __init__(self) -> None:
-        """Start with no overrides; fixtures are read on demand."""
-        self.calls: list[tuple[str, dict[str, str]]] = []
-        self.tables: dict[str, list[Any]] = {}
-
-    def last(self, endpoint: str | None = None) -> dict[str, str]:
-        """The parameters of the last request (to one service)."""
-        return next(q for e, q in reversed(self.calls) if endpoint in {None, e})
-
-    def rows(self, endpoint: str) -> list[Any]:
-        """The full table behind one service."""
-        if endpoint in self.tables:
-            return self.tables[endpoint]
-        file = FIXTURES / f"{endpoint.replace('/', '_')}.json"
-        if not file.exists():
-            msg = f"Agri-food API error (HTTP 404) for {endpoint}: Runtime Error"
-            raise RuntimeError(msg)
-        return cast("list[Any]", json.loads(file.read_text("utf-8")))
-
-    @staticmethod
-    def _keep(row: dict[str, Any], query: dict[str, str]) -> bool:
-        """Whether a row passes the member-state, year and date filters."""
-        states = query.get("memberStateCodes")
-        if states and row.get("memberStateCode") not in states.split(","):
-            return False
-        years = query.get("years")
-        if years and "year" in row and str(row["year"]) not in years.split(","):
-            return False
-        if "beginDate" in query:
-            low, high = _day(query["beginDate"]), _day(query["endDate"])
-            return bool(_day(row["beginDate"]) >= low and _day(row["endDate"]) <= high)
-        return True
-
-    def request(self, endpoint: str, params: Any = ()) -> list[Any] | None:
-        """Answer one request like the portal would."""
-        query = dict(params)
-        self.calls.append((endpoint, query))
-        rows = [
-            r
-            for r in self.rows(endpoint)
-            if not isinstance(r, dict) or self._keep(r, query)
-        ]
-        return rows or None
-
-
-@pytest.fixture(autouse=True)
-def _close_cli_log_handlers() -> Iterator[None]:
-    """Remove the handlers a CLI run attached, so no log file stays open."""
-    yield
-    logger = logging.getLogger("pyagrifood")
-    for handler in list(logger.handlers):
-        if getattr(handler, core._CLI_HANDLER_FLAG, False):
-            logger.removeHandler(handler)
-            handler.close()
-    logger.setLevel(logging.NOTSET)
-
-
-@pytest.fixture
-def fake() -> FakeAgrifood:
-    """The fake service behind the ``client`` fixture."""
-    return FakeAgrifood()
-
-
-@pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch, fake: FakeAgrifood) -> AgrifoodClient:
-    """A client answered by the fake service."""
-    monkeypatch.setattr(
-        AgrifoodClient,
-        "_request",
-        lambda self, endpoint, params=(): fake.request(endpoint, params),
-    )
-    return AgrifoodClient(requests_per_second=None)
-
-
-# --------------------------------------------------------------------------- #
-# Helpers
-# --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    ("raw", "number"),
-    [
-        ("€673.74", 673.74),
-        ("€266,86", 266.86),
-        ("€,00", 0.0),
-        ("528.9824", 528.9824),
-        ("€1,234.56", 1234.56),
-        ("€1.234,56", 1234.56),
-        ("1.234.567", 1234567.0),
-        ("€-2.5", -2.5),
-        (330.0, 330.0),
-        (7, 7.0),
-    ],
-)
-def test_to_number(raw: object, number: float) -> None:
-    """Price strings become floats, whatever the separators."""
-    assert core._to_number(raw) == pytest.approx(number)
-
-
-@pytest.mark.parametrize(
-    "raw", [None, "", "€", "n.a.", True, float("nan"), "-.-", "1-2"]
-)
-def test_to_number_missing(raw: object) -> None:
-    """Missing or unreadable prices are NaN."""
-    assert pd.isna(core._to_number(raw))
-
-
-def test_month_and_quarter() -> None:
-    """Months by number or (abbreviated) name; quarters to their first month."""
-    assert core._month_number("January") == 1
-    assert core._month_number("Sep") == 9
-    assert core._month_number(5) == 5
-    assert core._month_number("13") is None
-    assert core._month_number(None) is None
-    assert core._month_number("Annual") is None
-    assert core._quarter_month("Q3") == 7
-    assert core._quarter_month(None) is None
-    assert core._quarter_month("Q5") is None
-
-
-def test_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Period labels cover their period; no end means today."""
-    day = pd.Timestamp
-    assert core._bounds("2024", "2024") == (day("2024-01-01"), day("2024-12-31"))
-    assert core._bounds("2024-Q2", "2024-06") == (
-        day("2024-04-01"),
-        day("2024-06-30"),
-    )
-    assert core._bounds(2024, "2024-03-15") == (day("2024-01-01"), day("2024-03-15"))
-    assert core._bounds(None, None) is None
-    assert core._bounds("", " ") is None
-    monkeypatch.setattr(
-        pd.Timestamp, "today", classmethod(lambda _cls: day("2025-02-03 10:00"))
-    )
-    assert core._bounds("2025", None) == (day("2025-01-01"), day("2025-02-03"))
-    with pytest.raises(ValueError, match="Give a start"):
-        core._bounds(None, "2024")
-    with pytest.raises(ValueError, match="is after end"):
-        core._bounds("2025", "2024")
-    with pytest.raises(ValueError, match="Cannot parse"):
-        core._bounds("soon", None)
-
-
-def test_year_chunks() -> None:
-    """Ranges split on calendar years and cover the range exactly."""
-    day = pd.Timestamp
-    assert core._year_chunks(day("2023-06-15"), day("2025-02-01"), 1) == [
-        (day("2023-06-15"), day("2023-12-31")),
-        (day("2024-01-01"), day("2024-12-31")),
-        (day("2025-01-01"), day("2025-02-01")),
-    ]
-    assert core._year_chunks(day("2023-06-15"), day("2025-02-01"), 2) == [
-        (day("2023-06-15"), day("2024-12-31")),
-        (day("2025-01-01"), day("2025-02-01")),
-    ]
+from pyagrifood import client as client_module
+from pyagrifood import query as query_module
 
 
 def test_small_helpers() -> None:
     """Filter values, member states, names and endpoints."""
-    assert core._as_list(None) == []
-    assert core._as_list("FR") == ["FR"]
-    assert core._as_list(2024) == ["2024"]
-    assert core._as_list(cast("Any", ["a", " ", None, float("nan"), 3])) == ["a", "3"]
-    assert core._member_states(["fr", "gr", "EU+UK"]) == ["FR", "EL", "EU+UK"]
-    assert core._camel("product_codes") == "productCodes"
-    assert core._camel("years") == "years"
-    assert core._endpoint("/api/cereal/prices/") == "cereal/prices"
-    assert core._endpoint("taxud/weeklyData/sectors") == "taxud/weeklyData/sectors"
+    assert query_module._as_list(None) == []
+    assert query_module._as_list("FR") == ["FR"]
+    assert query_module._as_list(2024) == ["2024"]
+    assert query_module._as_list(cast("Any", ["a", " ", None, float("nan"), 3])) == [
+        "a",
+        "3",
+    ]
+    assert query_module._member_states(["fr", "gr", "EU+UK"]) == ["FR", "EL", "EU+UK"]
+    assert datasets._camel("product_codes") == "productCodes"
+    assert datasets._camel("years") == "years"
+    assert client_module._endpoint("/api/cereal/prices/") == "cereal/prices"
+    assert (
+        client_module._endpoint("taxud/weeklyData/sectors")
+        == "taxud/weeklyData/sectors"
+    )
     for bad in ("", "cereal prices", "../x", "cereal/prices?x=1"):
         with pytest.raises(ValueError, match="service path"):
-            core._endpoint(bad)
-    assert core._values("a") == "a"
-    assert core._values(("a", 1, 2.5)) == ["a", 1, "2.5"]
-    assert core._values(None) is None
-    assert core._values(2.5) is None
-    assert core._begins_after({"beginDate": "02/01/2025"}, pd.Timestamp("2024-12-31"))
-    assert not core._begins_after(
+            client_module._endpoint(bad)
+    assert incremental._values("a") == "a"
+    assert incremental._values(("a", 1, 2.5)) == ["a", 1, "2.5"]
+    assert incremental._values(None) is None
+    assert incremental._values(2.5) is None
+    assert incremental._begins_after(
+        {"beginDate": "02/01/2025"}, pd.Timestamp("2024-12-31")
+    )
+    assert not incremental._begins_after(
         {"beginDate": "31/12/2024"}, pd.Timestamp("2024-12-31")
     )
-    assert not core._begins_after({}, pd.Timestamp("2024-12-31"))
-
-
-def test_dataset_lookup() -> None:
-    """Keys ignore case and hyphens; production keys may drop their suffix."""
-    assert core._dataset("Cereals").key == "cereals"
-    assert core._dataset("raw-milk", "prices").key == "raw_milk"
-    assert core._dataset("cereals", "production").key == "cereals_production"
-    assert core._dataset("dairy_production", "production").key == "dairy_production"
-    assert core._dataset("beef_production").kind == "production"
-    with pytest.raises(ValueError, match="Unknown prices 'cereals_production'"):
-        core._dataset("cereals_production", "prices")
-    with pytest.raises(ValueError, match="Unknown production 'wine'"):
-        core._dataset("wine", "production")
-    with pytest.raises(ValueError, match="Unknown dataset 'nosuch'"):
-        core._dataset("nosuch")
-
-
-def test_registry_is_consistent() -> None:
-    """Every code list belongs to a filter; filters and measures are unique."""
-    for spec in DATASETS.values():
-        assert set(spec.code_lists) <= set(spec.params), spec.key
-        assert len(set(spec.params.values())) == len(spec.filters), spec.key
-        assert spec.kind in {"prices", "production"}
-        assert spec.period in {"dates", "years", "none"}
-        assert ("measure" in spec.dims) == (spec.kind == "production")
-        assert len({m.column for m in spec.measures}) == len(spec.measures)
-    assert DATASETS["eggs"].params["weeks"] == "weekNumbers"
-    assert DATASETS["oilseeds_production"].params["crop_type"] == "type"
+    assert not incremental._begins_after({}, pd.Timestamp("2024-12-31"))
 
 
 def test_datasets_and_member_states() -> None:
@@ -276,9 +82,6 @@ def test_datasets_and_member_states() -> None:
     assert states.set_index("code").loc["EL", "name"] == "Greece"
 
 
-# --------------------------------------------------------------------------- #
-# Prices
-# --------------------------------------------------------------------------- #
 def test_cereal_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     """Typed default frame: dates, decimal commas, null prices."""
     frame = client.cereal_prices(
@@ -312,24 +115,6 @@ def test_cereal_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     assert durum["price"].tolist() == pytest.approx([266.86, 190.26])
 
 
-def test_prices_tidy(client: AgrifoodClient) -> None:
-    """The tidy shape drops rows without a price."""
-    tidy = client.prices("cereals", "2024-11", "2025-09", tidy=True)
-    assert list(tidy.columns) == [
-        "date",
-        "member_state_code",
-        "member_state_name",
-        "product_name",
-        "stage_name",
-        "market_name",
-        "value",
-        "unit",
-    ]
-    assert len(tidy) == 6
-    assert "EU+UK" not in set(tidy["member_state_code"])
-    assert set(tidy["unit"]) == {"TONNES"}
-
-
 def test_prices_without_dates_send_no_date(
     client: AgrifoodClient, fake: FakeAgrifood
 ) -> None:
@@ -347,7 +132,7 @@ def test_chunks_keep_new_year_weeks_once(
 
     def week(begin: str, end: str, number: int, price: str) -> dict[str, Any]:
         return {
-            **_load("pigmeat_prices_new_year")[0],
+            **load("pigmeat_prices_new_year")[0],
             "beginDate": begin,
             "endDate": end,
             "weekNumber": number,
@@ -358,7 +143,7 @@ def test_chunks_keep_new_year_weeks_once(
         week("09/12/2024", "15/12/2024", 50, "€199.91"),
         week("16/12/2024", "22/12/2024", 51, "€200.44"),
         week("23/12/2024", "29/12/2024", 52, "€201.06"),
-        *_load("pigmeat_prices_new_year"),
+        *load("pigmeat_prices_new_year"),
         week("06/01/2025", "12/01/2025", 2, "€198.74"),
     ]
     monkeypatch.setattr(
@@ -486,7 +271,7 @@ def test_price_shortcuts(
     assert frame["price"].notna().all()
     tidy = getattr(client, method)(**kwargs, tidy=True)
     key = method.removesuffix("_prices")
-    spec = core._dataset({"egg": "eggs", "oilseed": "oilseeds"}.get(key, key))
+    spec = datasets._dataset({"egg": "eggs", "oilseed": "oilseeds"}.get(key, key))
     assert list(tidy.columns) == ["date", *spec.dims, "value", "unit"]
 
 
@@ -537,7 +322,7 @@ def test_fertiliser_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 def test_quarter_fallback(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     """A row with a quarter but no month starts at the quarter."""
-    row = {**_load("fertiliser_prices")[0], "month": None, "quarter": "Q2"}
+    row = {**load("fertiliser_prices")[0], "month": None, "quarter": "Q2"}
     fake.tables["fertiliser/prices"] = [row, {**row, "year": None}]
     frame = client.fertiliser_prices()
     assert frame["date"].iloc[0] == pd.Timestamp("2025-04-01")
@@ -602,29 +387,6 @@ def test_empty_filter_is_refused(client: AgrifoodClient, fake: FakeAgrifood) -> 
     assert fake.calls == []
 
 
-def test_polars(client: AgrifoodClient) -> None:
-    """Polars output, with or without tidy."""
-    out = client.prices("dairy", "2025-09", "2025-09", as_polars=True, tidy=True)
-    assert isinstance(out, pl.DataFrame)
-    assert out.columns[-2:] == ["value", "unit"]
-    prod = client.production("beef", "2025", "2025", as_polars=True)
-    assert isinstance(prod, pl.DataFrame)
-    trade = client.trade("export", "PT", as_polars=True)
-    assert isinstance(trade, pl.DataFrame)
-
-
-def test_polars_missing_gives_hint(
-    client: AgrifoodClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Without polars installed, as_polars=True says how to install it."""
-    monkeypatch.setitem(sys.modules, "polars", None)
-    with pytest.raises(ImportError, match=r"pyagrifood-client\[polars\]"):
-        client.prices("dairy", as_polars=True)
-
-
-# --------------------------------------------------------------------------- #
-# Production and trade
-# --------------------------------------------------------------------------- #
 def test_cereal_production(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     """Annual crop production, tidy with units."""
     frame = client.production("cereals", "2023", "2024", "FR", crops="Barley")
@@ -694,9 +456,6 @@ def test_trade(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     assert fake.last()["importCategories"] == "Quota"
 
 
-# --------------------------------------------------------------------------- #
-# Code lists and other services
-# --------------------------------------------------------------------------- #
 def test_codes(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     """Code lists as records or plain strings."""
     products = client.codes("cereals", "product_codes")
@@ -741,9 +500,6 @@ def test_query(client: AgrifoodClient, fake: FakeAgrifood) -> None:
         client.query("fruitAndVegetable/prices")
 
 
-# --------------------------------------------------------------------------- #
-# HTTP layer
-# --------------------------------------------------------------------------- #
 class FakeResponse:
     """A minimal stand-in for :class:`requests.Response`."""
 
@@ -790,19 +546,19 @@ def _session_client(session: FakeSession, **kwargs: Any) -> AgrifoodClient:
 def test_request_answers_and_never_caches() -> None:
     """Answers and "No results found" are decoded; repeats go to the API again."""
     session = FakeSession(
-        FakeResponse(200, _load("dairy_prices")),
-        FakeResponse(404, _load("error_no_data")),
-        FakeResponse(200, _load("dairy_prices")),
-        FakeResponse(404, _load("error_no_data")),
+        FakeResponse(200, load("dairy_prices")),
+        FakeResponse(404, load("error_no_data")),
+        FakeResponse(200, load("dairy_prices")),
+        FakeResponse(404, load("error_no_data")),
     )
     client = _session_client(session)
     params = [("memberStateCodes", "NL")]
-    assert client._request("dairy/prices", params) == _load("dairy_prices")
+    assert client._request("dairy/prices", params) == load("dairy_prices")
     call = session.calls[0]
     assert call["url"] == "https://api.tech.ec.europa.eu/agrifood/api/dairy/prices"
     assert call["params"] == params
     assert client._request("rice/prices", params) is None
-    assert client._request("dairy/prices", params) == _load("dairy_prices")
+    assert client._request("dairy/prices", params) == load("dairy_prices")
     assert client._request("rice/prices", params) is None
     assert len(session.calls) == 4
     assert not hasattr(client, "cache_dir")
@@ -820,8 +576,8 @@ def test_default_session_and_repr() -> None:
 def test_http_errors_are_short() -> None:
     """Error answers become one-line messages."""
     session = FakeSession(
-        FakeResponse(500, _load("error_bad_date")),
-        FakeResponse(404, _load("error_no_resource")),
+        FakeResponse(500, load("error_bad_date")),
+        FakeResponse(404, load("error_no_resource")),
         FakeResponse(403, None, "<html><body><h1>Forbidden</h1></body></html>"),
         FakeResponse(502, None, ""),
         FakeResponse(400, ["odd"]),
@@ -859,10 +615,10 @@ def test_http_errors_are_short() -> None:
 
 def test_no_data_detection() -> None:
     """Only the 404 that says so means no data."""
-    assert core._is_no_data(404, _load("error_no_data"))
-    assert not core._is_no_data(404, _load("error_no_resource"))
-    assert not core._is_no_data(500, _load("error_no_data"))
-    assert not core._is_no_data(404, None)
+    assert client_module._is_no_data(404, load("error_no_data"))
+    assert not client_module._is_no_data(404, load("error_no_resource"))
+    assert not client_module._is_no_data(500, load("error_no_data"))
+    assert not client_module._is_no_data(404, None)
 
 
 def test_retries_but_not_on_bad_parameters() -> None:
@@ -870,7 +626,7 @@ def test_retries_but_not_on_bad_parameters() -> None:
     session = FakeSession(
         FakeResponse(503, {"message": "busy"}),
         FakeResponse(200, []),
-        FakeResponse(500, _load("error_bad_date")),
+        FakeResponse(500, load("error_bad_date")),
     )
     client = _session_client(session, max_retries=2)
     assert client._request("x") == []
@@ -946,9 +702,6 @@ def test_retry_after_is_honoured(sleeps: list[float]) -> None:
     assert len(session.calls) == 3
 
 
-# --------------------------------------------------------------------------- #
-# Writers and incremental updates
-# --------------------------------------------------------------------------- #
 def test_writers(client: AgrifoodClient, tmp_path: Path) -> None:
     """Each writer fetches and writes its format."""
     args = {"start": "2025-09", "end": "2025-09", "member_states": "NL"}
@@ -966,347 +719,3 @@ def test_writers(client: AgrifoodClient, tmp_path: Path) -> None:
         client.to_json(tmp_path / "d.json", "dairy", **args).read_text("utf-8")
     )
     assert records[0]["begin_date"].startswith("2025-09-08")
-
-
-def test_new_observations(
-    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
-) -> None:
-    """Rows missing from (or revised since) an extract."""
-    args: dict[str, Any] = {"start": "2025-09", "member_states": "NL"}
-    first = client.new_observations(tmp_path / "none.csv", "dairy", **args)
-    assert len(first) == 3
-    rows = _load("dairy_prices")
-    fake.tables["dairy/prices"] = [{**rows[0], "price": "€91.00"}, *rows[1:]]
-    revised = client.new_observations(first, "dairy", **args)
-    assert revised["value"].tolist() == [91.0]
-    assert client.new_observations(
-        first, "dairy", include_revisions=False, **args
-    ).empty
-
-
-def test_update_csv_cycle(
-    client: AgrifoodClient,
-    fake: FakeAgrifood,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """First run, an up-to-date run and a revision."""
-    monkeypatch.setattr(
-        pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-09-30"))
-    )
-    path = tmp_path / "dairy.csv"
-    with pytest.raises(ValueError, match="give a start date"):
-        client.update_csv(path, "dairy", member_states="NL")
-    created = client.update_csv(path, "dairy", start="2025-09", member_states="NL")
-    assert len(created) == 3
-    assert client.update_csv(path, "dairy", member_states="NL").empty
-    assert fake.last()["beginDate"] == "10/06/2025"
-    rows = _load("dairy_prices")
-    fake.tables["dairy/prices"] = [
-        {**rows[1], "price": "€570.00"},
-        {
-            **rows[1],
-            "beginDate": "15/09/2025",
-            "endDate": "21/09/2025",
-            "price": "€575.00",
-        },
-    ]
-    delta = client.update_csv(path, "dairy", lookback_days=30, member_states="NL")
-    assert delta["value"].tolist() == [570.0, 575.0]
-    assert fake.last()["beginDate"] == "09/08/2025"
-    stored = pd.read_csv(path)
-    assert len(stored) == 4
-    butter = stored[stored["product"] == "BUTTER"]
-    assert butter["value"].tolist() == [570.0, 575.0]
-    assert stored["date"].iloc[0] == "2025-09-08"
-
-
-def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
-    """Production series update the same way."""
-    path = tmp_path / "barley.csv"
-    created = client.update_csv(
-        path, "cereals_production", start="2024", member_states="FR"
-    )
-    assert len(created) == 3
-    assert client.update_csv(path, "cereals_production", member_states="FR").empty
-    path.write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match="give a start date"):
-        client.update_csv(path, "cereals_production")
-
-
-def test_update_csv_annual_lookback(
-    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
-) -> None:
-    """The look-back year's annual rows, fetched anyway, are compared too."""
-    barley = _load("cereal_production")[0]
-    fake.tables["cereal/production"] = [{**barley, "year": 2023}, barley]
-    path = tmp_path / "barley.csv"
-    client.update_csv(path, "cereals_production", start="2023", member_states="FR")
-    fake.tables["cereal/production"] = [
-        {**barley, "year": 2023, "grossProduction": 9000.0},
-        {**barley, "grossProduction": 9800.0},
-    ]
-    delta = client.update_csv(path, "cereals_production", member_states="FR")
-    assert fake.last()["years"].startswith("2023,2024")
-    assert delta["date"].dt.year.tolist() == [2023, 2024]
-    assert delta["value"].tolist() == [9000.0, 9800.0]
-    stored = pd.read_csv(path)
-    gross = stored[stored["measure"] == "gross_production"]
-    assert gross["value"].tolist() == [9000.0, 9800.0]
-
-
-# --------------------------------------------------------------------------- #
-# Command line
-# --------------------------------------------------------------------------- #
-@pytest.fixture
-def cli(client: AgrifoodClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
-    """The CLI class, building the fake-backed client, run from ``tmp_path``."""
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(core, "AgrifoodClient", lambda: client)
-    return core._Cli
-
-
-def test_cli_reference(cli: Any, fake: FakeAgrifood, tmp_path: Path) -> None:
-    """Listing commands print tables or write files."""
-    text = fire.Fire(cli, command=["datasets"])
-    assert "cereal/prices" in text
-    assert "code_lists" not in text
-    assert "beef_production" not in fire.Fire(
-        cli, command=["datasets", "--kind", "prices"]
-    )
-    assert "Greece" in fire.Fire(cli, command=["member-states"])
-    assert "BLTPAN" in fire.Fire(cli, command=["codes", "cereals", "product_codes"])
-    status = fire.Fire(
-        cli, command=["codes", "beef", "--name", "categories", "--out", "c.csv"]
-    )
-    assert status == f"Wrote 8 rows -> {Path('outputs') / 'c.csv'}"
-    assert "Young bulls" in (tmp_path / "outputs" / "c.csv").read_text("utf-8")
-    status = fire.Fire(cli, command=["datasets", "--out", "d.json"])
-    assert "code_lists" in (tmp_path / "outputs" / "d.json").read_text("utf-8")
-
-
-def test_cli_prices(cli: Any, fake: FakeAgrifood, tmp_path: Path) -> None:
-    """Prices with dataset filters as flags."""
-    text = fire.Fire(
-        cli,
-        command=[
-            "prices",
-            "cereals",
-            "--start",
-            "2025-09",
-            "--end",
-            "2025-09",
-            "--member-states",
-            "FR",
-            "--product-codes",
-            "DUR,BLTPAN",
-            "--stage-codes",
-            "DEPPORT",
-            "--tidy",
-        ],
-    )
-    assert fake.last() == {
-        "memberStateCodes": "FR",
-        "productCodes": "DUR,BLTPAN",
-        "stageCodes": "DEPPORT",
-        "beginDate": "01/09/2025",
-        "endDate": "30/09/2025",
-    }
-    assert "Durum wheat" in text
-    assert "begin_date" not in text
-    fire.Fire(
-        cli,
-        command=["prices", "pigmeat", "--marketing_years", "2025", "--weeks", "36,37"],
-    )
-    assert fake.last() == {"marketingYears": "2025", "weeks": "36,37"}
-    fire.Fire(cli, command=["prices", "olive-oil", "--marketing-years", "2024/2025"])
-    assert fake.last()["marketingYears"] == "2024/2025"
-    status = fire.Fire(
-        cli, command=["prices", "dairy", "--start", "2025", "--out", "d.parquet"]
-    )
-    assert status == f"Wrote 3 rows -> {Path('outputs') / 'd.parquet'}"
-    assert (
-        fire.Fire(cli, command=["prices", "dairy", "--start", "2020", "--end", "2020"])
-        == "No rows."
-    )
-
-
-def test_cli_production_trade_query(cli: Any, fake: FakeAgrifood) -> None:
-    """Production, trade and query commands."""
-    text = fire.Fire(
-        cli,
-        command=[
-            "production",
-            "cereals",
-            "--start",
-            "2024",
-            "--end",
-            "2024",
-            "--crops",
-            "Barley",
-            "--tidy",
-        ],
-    )
-    assert "gross_production" in text
-    assert fake.last() == {"years": "2024", "crops": "Barley"}
-    text = fire.Fire(
-        cli,
-        command=[
-            "trade",
-            "export",
-            "--member-states",
-            "PT",
-            "--sectors",
-            "Cereals",
-            "--weeks",
-            "10",
-        ],
-    )
-    assert "Sao Tome" in text
-    assert fake.last() == {
-        "memberStateCodes": "PT",
-        "sectors": "Cereals",
-        "weeks": "10",
-    }
-    fake.tables["organic/prices"] = [{"organicPrice": 1.5, "memberStateCode": "FR"}]
-    text = fire.Fire(
-        cli,
-        command=[
-            "query",
-            "organic/prices",
-            "--params",
-            "years=2021;memberStateCodes=FR",
-        ],
-    )
-    assert "organic_price" in text
-    assert fake.last() == {"years": "2021", "memberStateCodes": "FR"}
-
-
-def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:
-    """update-csv creates the file in outputs/, then reports the delta."""
-    status = fire.Fire(
-        cli,
-        command=[
-            "update-csv",
-            "nl.csv",
-            "dairy",
-            "--start",
-            "2025-09",
-            "--member-states",
-            "NL",
-            "--products",
-            "BUTTER",
-        ],
-    )
-    target = Path("outputs") / "nl.csv"
-    assert status == f"Wrote 3 new/revised rows -> {target}"
-    assert fake.last()["products"] == "BUTTER"
-    status = fire.Fire(
-        cli,
-        command=[
-            "update-csv",
-            "nl.csv",
-            "dairy",
-            "--start",
-            "2025-09",
-            "--member-states",
-            "NL",
-        ],
-    )
-    assert status == f"Wrote 0 new/revised rows -> {target}"
-    assert (tmp_path / target).exists()
-
-
-def test_cli_update_csv_header_only(cli: Any, fake: FakeAgrifood) -> None:
-    """--start still applies while the stored file holds only its header."""
-    target = Path("outputs") / "nl.csv"
-    target.parent.mkdir()
-    target.write_text("date,member_state_code,product,value,unit\n", "utf-8")
-    status = fire.Fire(
-        cli, command=["update-csv", "nl.csv", "dairy", "--start", "2025-09"]
-    )
-    stored = pd.read_csv(target)
-    assert not stored.empty
-    assert status == f"Wrote {len(stored)} new/revised rows -> {target}"
-    assert fake.calls[0][1]["beginDate"] == "01/09/2025"
-
-
-def test_split_and_filters() -> None:
-    """Multi-value arguments split on ; or , and flags lose their hyphens."""
-    assert core._split(None) is None
-    assert core._split("a; b,,c") == ["a", "b", "c"]
-    assert core._split(("ES", "FR")) == ["ES", "FR"]
-    assert core._split(2024) == ["2024"]
-    assert core._cli_filters({"product-codes": ("A", "B"), "weeks": 10}) == {
-        "product_codes": ["A", "B"],
-        "weeks": ["10"],
-    }
-
-
-def test_main_turns_errors_into_exit_code(
-    cli: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Expected errors print one line and exit 1."""
-    monkeypatch.setattr(sys, "argv", ["pyagrifood-client", "prices", "nosuch"])
-    with pytest.raises(SystemExit) as excinfo:
-        core.main()
-    assert excinfo.value.code == 1
-    assert "Error: Unknown prices 'nosuch'" in capsys.readouterr().err
-
-
-def test_main_runs_and_logs_to_file(
-    cli: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """main() runs a command and writes the log file."""
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "x",
-            "prices",
-            "dairy",
-            "--start",
-            "2025-09",
-            "--log-file",
-            "run.log",
-            "--log-level",
-            "info",
-        ],
-    )
-    core.main()
-    log = (tmp_path / "outputs" / "run.log").read_text("utf-8")
-    assert "dairy: fetched 3 rows" in log
-
-
-# --------------------------------------------------------------------------- #
-# Packaging
-# --------------------------------------------------------------------------- #
-def test_version_matches_citation() -> None:
-    """The version in pyproject.toml and CITATION.cff agree."""
-    root = Path(__file__).resolve().parents[1]
-    pyproject = (root / "pyproject.toml").read_text("utf-8")
-    citation = (root / "CITATION.cff").read_text("utf-8")
-    version = pyproject.split('version = "', 1)[1].split('"', 1)[0]
-    assert f'version: "{version}"' in citation
-
-
-# --------------------------------------------------------------------------- #
-# Live smoke test (opt in with -m live)
-# --------------------------------------------------------------------------- #
-@pytest.mark.live
-def test_live_prices() -> None:
-    """French wheat prices and the cereal products from the real API."""
-    client = AgrifoodClient()
-    assert "BLTPAN" in set(client.codes("cereals", "product_codes")["product_code"])
-    wheat = client.cereal_prices(
-        "2025-09-01", "2025-09-14", "FR", product_codes="BLTPAN", tidy=True
-    )
-    assert set(wheat["date"]) == {
-        pd.Timestamp("2025-09-01"),
-        pd.Timestamp("2025-09-08"),
-    }
-    assert wheat["value"].between(100, 500).all()
-    pigs = client.pigmeat_prices(
-        "2024-12-30", "2025-01-05", "ES", pig_classes="R", tidy=True
-    )
-    assert len(pigs) == 1

@@ -1,0 +1,203 @@
+"""
+Query parameters: filter values, member states, date bounds and year chunks.
+
+Pure helpers, no HTTP.
+"""
+
+from __future__ import annotations
+
+import math  # Spots NaN filter values.
+from typing import TYPE_CHECKING
+
+import pandas as pd  # The tabular data type returned throughout.
+from wrapkit.frames import period_end, period_start
+
+if TYPE_CHECKING:
+    # Imported only for type checking; these names are used purely in annotations.
+    import datetime as dt
+    from collections.abc import Iterable
+
+    #: A filter value: one code or several.
+    type Values = str | int | Iterable[str | int] | None
+
+    #: A period bound: a label (``2024``, ``2024-Q2``, ``2024-06``, a day) or a date.
+    type Bound = str | int | dt.date | None
+
+
+# The API's date format, both in parameters and in answers.
+_API_DATE = "%d/%m/%Y"
+
+# ISO spellings the API does not use, mapped to its codes.
+_MEMBER_STATE_ALIASES = {"GR": "EL"}
+
+
+# --------------------------------------------------------------------------- #
+# Small helpers
+# --------------------------------------------------------------------------- #
+def _missing(value: object) -> bool:
+    """
+    Tell whether a scalar is a missing value.
+
+    Args:
+        value (object): Any value.
+
+    Returns:
+        bool: ``True`` for ``None``, ``NaN``, ``NaT`` and ``pd.NA``.
+    """
+    if value is None or value is pd.NA or value is pd.NaT:
+        return True
+    return isinstance(value, float) and math.isnan(value)
+
+
+def _as_list(values: Values) -> list[str]:
+    """
+    Normalise a filter value to a list of non-empty strings.
+
+    A single string or number is one value; ``None`` gives an empty list and
+    missing entries are skipped.
+
+    Args:
+        values (Values): One value, several, or none.
+
+    Returns:
+        list[str]: The values as trimmed strings.
+    """
+    if values is None:
+        return []
+    items: list[object] = [values] if isinstance(values, (str, int)) else list(values)
+    texts = [str(v).strip() for v in items if not _missing(v)]
+    return [t for t in texts if t]
+
+
+def _filter(values: Values, name: str) -> list[str]:
+    """
+    Normalise a filter value, refusing one that is given but empty.
+
+    ``None`` means no filter. A filter given with no value (``[]``, ``""``
+    or only missing entries) would otherwise be dropped and the query would
+    return every row.
+
+    Args:
+        values (Values): One value, several, or none.
+        name (str): The filter's name, for the error message.
+
+    Returns:
+        list[str]: The values as trimmed strings (empty for ``None``).
+
+    Raises:
+        ValueError: If the filter is given but holds no value.
+    """
+    items = _as_list(values)
+    if values is not None and not items:
+        msg = (
+            f"{name} was given but holds no value (it is empty or all missing); "
+            "pass None for no filter."
+        )
+        raise ValueError(msg)
+    return items
+
+
+def _member_states(values: Values) -> list[str]:
+    """
+    Normalise member-state codes: upper case, ``GR`` as ``EL``.
+
+    Args:
+        values (Values): One code or several.
+
+    Returns:
+        list[str]: The codes as the API spells them (see :func:`_filter`
+        for an empty filter).
+    """
+    codes = (v.upper() for v in _filter(values, "member_states"))
+    return [_MEMBER_STATE_ALIASES.get(c, c) for c in codes]
+
+
+def _blank(bound: Bound) -> bool:
+    """
+    Tell whether a period bound was left out.
+
+    Args:
+        bound (Bound): The bound.
+
+    Returns:
+        bool: ``True`` for ``None`` or blank text.
+    """
+    return bound is None or not str(bound).strip()
+
+
+def _bounds(start: Bound, end: Bound) -> tuple[pd.Timestamp, pd.Timestamp] | None:
+    """
+    Turn ``start``/``end`` into inclusive first and last days.
+
+    A period label covers its period: ``end="2024"`` is 31 December 2024 and
+    ``end="2024-06"`` 30 June 2024. No ``end`` means today; no ``start``
+    means no date bounds at all.
+
+    Args:
+        start (Bound): First period or day.
+        end (Bound): Last period or day.
+
+    Returns:
+        tuple[pd.Timestamp, pd.Timestamp] | None: ``(first day, last day)``,
+        or ``None`` when no ``start`` is given.
+
+    Raises:
+        ValueError: For ``end`` without ``start``, an unparsable bound or
+            ``start`` after ``end``.
+    """
+    if _blank(start):
+        if not _blank(end):
+            msg = "Give a start with the end (or neither)."
+            raise ValueError(msg)
+        return None
+    low = period_start(str(start)).normalize()
+    if _blank(end):
+        high = pd.Timestamp.today().normalize()
+    else:
+        label = str(end)
+        stop = period_end(label)
+        # A year, quarter or month ends just before the next one starts.
+        high = (stop - pd.Timedelta(days=1)) if stop != period_start(label) else stop
+        high = high.normalize()
+    if low > high:
+        msg = f"start ({low.date()}) is after end ({high.date()})."
+        raise ValueError(msg)
+    return low, high
+
+
+def _year_chunks(
+    low: pd.Timestamp, high: pd.Timestamp, years: int
+) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """
+    Split an inclusive day range into chunks of whole calendar years.
+
+    Args:
+        low (pd.Timestamp): First day.
+        high (pd.Timestamp): Last day.
+        years (int): Calendar years per chunk.
+
+    Returns:
+        list[tuple[pd.Timestamp, pd.Timestamp]]: ``(first, last)`` days of
+        each chunk, in order; together they cover the range exactly.
+    """
+    chunks: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    first = low
+    while first <= high:
+        following = pd.Timestamp(year=first.year + years, month=1, day=1)
+        last = min(following - pd.Timedelta(days=1), high)
+        chunks.append((first, last))
+        first = following
+    return chunks
+
+
+def _api_date(stamp: pd.Timestamp) -> str:
+    """
+    Format a day as the API expects it.
+
+    Args:
+        stamp (pd.Timestamp): The day.
+
+    Returns:
+        str: ``dd/mm/yyyy``.
+    """
+    return stamp.strftime(_API_DATE)

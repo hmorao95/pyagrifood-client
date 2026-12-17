@@ -1,11 +1,13 @@
 # pyagrifood-client
 
 [![Tests](https://github.com/hmorao95/pyagrifood-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyagrifood-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/pyagrifood-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pyagrifood-client/actions/workflows/docs.yml)
 [![PyPI](https://img.shields.io/pypi/v/pyagrifood-client.svg)](https://pypi.org/project/pyagrifood-client/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
+[![zizmor](https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white)](https://zizmor.sh/)
 ![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
@@ -369,6 +371,62 @@ uv run pyagrifood-client update-csv pigs.csv pigmeat --member-states ES --start 
 `--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
 CLI quiet) or `error`. When a command fails, the full traceback goes to the log
 (visible with `--log-level debug`, always kept in `--log-file`).
+
+## Layout
+
+<!-- docs-layout-start -->
+
+The package follows the [layout shared by every wrapkit-based
+wrapper](https://github.com/hmorao95/wrapkit#wrapper-layout): `client.py` is
+the only module that makes HTTP requests and `cli.py` holds the command line
+and its entry point `pyagrifood.cli:cli`.
+
+```text
+src/pyagrifood/
+  __init__.py          Public package interface for `pyagrifood`.
+  __main__.py          Run the command-line interface as
+                       `python -m pyagrifood`.
+  cli.py               The python-fire command line of `pyagrifood`.
+  client.py            The client for the European Commission's Agri-food Data
+                       Portal API.
+  datasets.py          The price and production series by key, the trade
+                       service and the member states.
+  exceptions.py        Exceptions raised by `pyagrifood`.
+  frames.py            DataFrame helpers: numbers, dates, the typed series
+                       frame and the tidy shape.
+  incremental.py       Incremental updates: the last stored date and the new
+                       rows for `update_csv`.
+  models.py            Records of `pyagrifood`: `Dataset`, `Measure` and
+                       `CodeList`.
+  query.py             Query parameters: filter values, member states, date
+                       bounds and year chunks.
+tests/
+  conftest.py          Shared pytest fixtures.
+  fakes.py             The fake Agri-food service and HTTP stubs shared by the
+                       tests.
+  test_cli.py          Tests for `pyagrifood.cli`: the Fire commands, errors
+                       and logging.
+  test_client.py       Tests for `pyagrifood.client`: prices, production,
+                       trade, code lists, HTTP.
+  test_datasets.py     Tests for `pyagrifood.datasets`: the dataset registry
+                       and its lookup.
+  test_frames.py       Tests for `pyagrifood.frames`: numbers, months,
+                       quarters, tidy and polars.
+  test_incremental.py  Tests for `pyagrifood.incremental`: `update_csv` and
+                       `new_observations`.
+  test_init.py         Tests for the package interface: versions.
+  test_live.py         Live smoke test against the real Agri-food API (opt in
+                       with `-m live`).
+  test_main.py         Tests for `python -m pyagrifood` and the console-script
+                       entry point.
+  test_query.py        Tests for `pyagrifood.query`: date bounds and year
+                       chunks.
+  fixtures/            Recorded or synthetic answers; NOTICE.md gives their
+                       source.
+docs/                  Sphinx site.
+```
+
+<!-- docs-layout-end -->
 
 ## Development
 

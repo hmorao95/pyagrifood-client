@@ -36,7 +36,9 @@ Issues = "https://github.com/hmorao95/pyagrifood-client/issues"
 "Data source" = "https://agridata.ec.europa.eu/"
 
 [project.scripts]
-pyagrifood-client = "pyagrifood.core:main"
+# cli(), not main() directly: the console-script wrapper passes the entry
+# point's return value to sys.exit; cli() returns None.
+pyagrifood-client = "pyagrifood.cli:cli"
 
 [dependency-groups]
 dev = [

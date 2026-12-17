@@ -19,9 +19,24 @@ incremental CSV updates and a python-fire CLI. There is no response cache.
 
 Layout:
 
-- `src/pyagrifood/`: the package (`core.py` is the whole implementation;
-  `__init__.py` re-exports; `__main__.py` enables `python -m`).
-- `tests/`: network-mocked pytest suite, plus one test marked `live`;
+- `src/pyagrifood/`: the package.
+  - `__init__.py`: re-exports the public API and holds `__version__`.
+  - `__main__.py`: only enables `python -m pyagrifood` (runs `cli.cli`).
+  - `cli.py`: the Fire CLI (`_Cli`, `_split`, `_cli_filters`, `main()`) and
+    the console-script entry point `cli()`.
+  - `client.py`: the `AgrifoodClient` client, the only module that makes HTTP
+    requests, with the retries, the throttle, the error texts and the
+    constants (`BASE_URL`, `RATE_LIMIT`).
+  - `exceptions.py`: re-exports wrapkit's `RateLimitError`.
+  - `models.py`: `Dataset`, `Measure`, `CodeList`.
+  - `datasets.py`: `DATASETS`, `MEMBER_STATES`, the trade service and the
+    dataset lookup.
+  - `query.py`: filter values, member states, date bounds and year chunks.
+  - `frames.py`: numbers, dates, the typed series frame and the tidy shape.
+  - `incremental.py`: the helpers behind `update_csv` / `new_observations`.
+- `tests/`: network-mocked pytest suite, one `test_<module>.py` per module,
+  plus `test_live.py` (one test marked `live`). `fakes.py` holds the fake
+  Agri-food service and HTTP stubs; `conftest.py` the shared fixtures.
   `tests/fixtures/` holds small answers trimmed from the live API, one file
   per service path (`cereal/prices` -> `cereal_prices.json`).
 - `docs/`: Sphinx site (the Docs workflow builds it; Pages deploys only once
@@ -143,13 +158,13 @@ time.
 
 ## Tests
 
-- Feed the fake service in `tests/test_pyagrifood.py` (`FakeAgrifood.request`,
+- Feed the fake service in `tests/fakes.py` (`FakeAgrifood.request`,
   which reads the fixture for a service path, or an override in
   `fake.tables`, and applies the member-state, year and containment date
   filters) by monkeypatching `AgrifoodClient._request` (the `client`
   fixture), or pass a `FakeSession`.
 - New fixtures: trim live answers to a few rows; keep them small.
-- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+- CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`.
 - Add tests for every new behavior; keep coverage healthy.
 
 ## Citation and data terms
@@ -198,11 +213,12 @@ update it when you add or replace one.
   once CI is green.
 - **Commit as the repo owner.** Do not skip hooks or bypass signing.
 - **Releasing** (SemVer): move the `[Unreleased]` changelog items under a new
-  version; bump the version in `pyproject.toml`, `CITATION.cff`, the README
-  citation and `uv.lock` (`uv lock`); commit, push, wait for CI; then
+  version; bump the version in `pyproject.toml`, `CITATION.cff`,
+  `__version__` in `src/pyagrifood/__init__.py`, the README citation and
+  `uv.lock` (`uv lock`); commit, push, wait for CI; then
   `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
 - The package is published to PyPI as `pyagrifood-client`: publishing a GitHub release
   runs `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI
   Trusted Publishing, no token; environment `pypi`), which first checks that
-  the tag, `pyproject.toml` and `CITATION.cff` versions agree. It can also be
+  the tag, `pyproject.toml`, `CITATION.cff` and `__version__` agree. It can also be
   run by hand (`workflow_dispatch`).

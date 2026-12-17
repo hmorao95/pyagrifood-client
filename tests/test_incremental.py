@@ -1,0 +1,99 @@
+"""Tests for :mod:`pyagrifood.incremental`: ``update_csv`` and ``new_observations``."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+
+from fakes import FakeAgrifood, load
+from pyagrifood import AgrifoodClient
+
+
+def test_new_observations(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """Rows missing from (or revised since) an extract."""
+    args: dict[str, Any] = {"start": "2025-09", "member_states": "NL"}
+    first = client.new_observations(tmp_path / "none.csv", "dairy", **args)
+    assert len(first) == 3
+    rows = load("dairy_prices")
+    fake.tables["dairy/prices"] = [{**rows[0], "price": "€91.00"}, *rows[1:]]
+    revised = client.new_observations(first, "dairy", **args)
+    assert revised["value"].tolist() == [91.0]
+    assert client.new_observations(
+        first, "dairy", include_revisions=False, **args
+    ).empty
+
+
+def test_update_csv_cycle(
+    client: AgrifoodClient,
+    fake: FakeAgrifood,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """First run, an up-to-date run and a revision."""
+    monkeypatch.setattr(
+        pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-09-30"))
+    )
+    path = tmp_path / "dairy.csv"
+    with pytest.raises(ValueError, match="give a start date"):
+        client.update_csv(path, "dairy", member_states="NL")
+    created = client.update_csv(path, "dairy", start="2025-09", member_states="NL")
+    assert len(created) == 3
+    assert client.update_csv(path, "dairy", member_states="NL").empty
+    assert fake.last()["beginDate"] == "10/06/2025"
+    rows = load("dairy_prices")
+    fake.tables["dairy/prices"] = [
+        {**rows[1], "price": "€570.00"},
+        {
+            **rows[1],
+            "beginDate": "15/09/2025",
+            "endDate": "21/09/2025",
+            "price": "€575.00",
+        },
+    ]
+    delta = client.update_csv(path, "dairy", lookback_days=30, member_states="NL")
+    assert delta["value"].tolist() == [570.0, 575.0]
+    assert fake.last()["beginDate"] == "09/08/2025"
+    stored = pd.read_csv(path)
+    assert len(stored) == 4
+    butter = stored[stored["product"] == "BUTTER"]
+    assert butter["value"].tolist() == [570.0, 575.0]
+    assert stored["date"].iloc[0] == "2025-09-08"
+
+
+def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
+    """Production series update the same way."""
+    path = tmp_path / "barley.csv"
+    created = client.update_csv(
+        path, "cereals_production", start="2024", member_states="FR"
+    )
+    assert len(created) == 3
+    assert client.update_csv(path, "cereals_production", member_states="FR").empty
+    path.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="give a start date"):
+        client.update_csv(path, "cereals_production")
+
+
+def test_update_csv_annual_lookback(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """The look-back year's annual rows, fetched anyway, are compared too."""
+    barley = load("cereal_production")[0]
+    fake.tables["cereal/production"] = [{**barley, "year": 2023}, barley]
+    path = tmp_path / "barley.csv"
+    client.update_csv(path, "cereals_production", start="2023", member_states="FR")
+    fake.tables["cereal/production"] = [
+        {**barley, "year": 2023, "grossProduction": 9000.0},
+        {**barley, "grossProduction": 9800.0},
+    ]
+    delta = client.update_csv(path, "cereals_production", member_states="FR")
+    assert fake.last()["years"].startswith("2023,2024")
+    assert delta["date"].dt.year.tolist() == [2023, 2024]
+    assert delta["value"].tolist() == [9000.0, 9800.0]
+    stored = pd.read_csv(path)
+    gross = stored[stored["measure"] == "gross_production"]
+    assert gross["value"].tolist() == [9000.0, 9800.0]
