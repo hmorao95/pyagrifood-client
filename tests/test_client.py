@@ -19,6 +19,7 @@ from typing import Any, cast
 import pandas as pd
 import pytest
 import requests
+from wrapkit.testing import FakeSession as WrapkitSession
 
 from fakes import FakeAgrifood, load
 from pyagrifood import (
@@ -564,13 +565,58 @@ def test_request_answers_and_never_caches() -> None:
     assert not hasattr(client, "cache_dir")
 
 
-def test_default_session_and_repr() -> None:
-    """Default session and repr."""
+def test_default_session_and_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The client's own session sends its User-Agent; repr and validation."""
     client = AgrifoodClient()
-    assert "pyagrifood-client" in str(client.session.headers["User-Agent"])
+    sent: list[dict[str, Any]] = []
+
+    def get(url: str, **kwargs: Any) -> FakeResponse:
+        sent.append({"url": url, **kwargs})
+        return FakeResponse(200, [])
+
+    monkeypatch.setattr(client.session, "get", get)
+    client._request("dairy/prices")
+    agent = sent[0]["headers"]["User-Agent"]
+    assert "pyagrifood-client/" in agent
+    assert agent.endswith("+https://github.com/hmorao95/pyagrifood-client)")
+    assert sent[0]["timeout"] == pytest.approx(120.0)
     assert repr(client) == "AgrifoodClient(timeout=120.0, chunk_years=1)"
+    assert (
+        repr(AgrifoodClient(timeout=5, chunk_years=2))
+        == "AgrifoodClient(timeout=5, chunk_years=2)"
+    )
     with pytest.raises(ValueError, match="chunk_years"):
         AgrifoodClient(chunk_years=0)
+
+
+def test_callers_session_keeps_its_user_agent() -> None:
+    """A session with its own User-Agent keeps it (force_user_agent is off)."""
+    session = FakeSession(FakeResponse(200, []))
+    session.headers["User-Agent"] = "custom/1.0"
+    client = _session_client(session)
+    client._request("dairy/prices")
+    assert "User-Agent" not in session.calls[0].get("headers", {})
+
+
+def test_stock_user_agent_is_replaced() -> None:
+    """A session with only the python-requests User-Agent sends the client's."""
+    session = FakeSession(FakeResponse(200, []))
+    session.headers["User-Agent"] = "python-requests/2.32.0"
+    client = _session_client(session)
+    client._request("dairy/prices")
+    assert "pyagrifood-client/" in session.calls[0]["headers"]["User-Agent"]
+
+
+def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``with`` closes the client's own session, never one passed in."""
+    session = WrapkitSession()
+    with AgrifoodClient(session=session):
+        pass
+    assert not session.closed
+    closed: list[bool] = []
+    with AgrifoodClient() as client:
+        monkeypatch.setattr(client.session, "close", lambda: closed.append(True))
+    assert closed == [True]
 
 
 def test_http_errors_are_short() -> None:

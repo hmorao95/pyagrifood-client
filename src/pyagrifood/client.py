@@ -67,15 +67,15 @@ from __future__ import annotations
 
 import re  # Price strings, month names and endpoint paths.
 from pathlib import Path  # Cross-platform paths for the outputs.
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload, override
 
 import pandas as pd  # The tabular data type returned throughout.
-import requests  # HTTP client for the Agri-food API.
+from wrapkit.client import BaseClient
 from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries, user_agent
+from wrapkit.http import RateLimit, RetryPolicy
 from wrapkit.incremental import read_existing, select_new, upsert
 from wrapkit.io import write_frame
-from wrapkit.log import loggable, package_logger
+from wrapkit.log import package_logger
 
 from pyagrifood.datasets import (
     _TRADE_CODES,
@@ -103,6 +103,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
     import polars as pl
+    import requests
     from wrapkit.io import FrameFormat
 
     #: A filter value: one code or several.
@@ -123,11 +124,6 @@ _DIST = "pyagrifood-client"
 #: the older ``ec.europa.eu/agrifood/api`` addresses redirect there).
 BASE_URL = "https://api.tech.ec.europa.eu/agrifood/api"
 
-# Browser-like User-Agent naming this project.
-_USER_AGENT = user_agent(
-    "pyagrifood-client", "0.1", "https://github.com/hmorao95/pyagrifood-client"
-)
-
 #: The portal's request limit. Its API guide says only "We have in place a rate
 #: limiting policy to protect the application", with no number, so the client
 #: keeps to one request per second. Every client in a process shares this
@@ -147,6 +143,10 @@ _RATE_KEY = "api.tech.ec.europa.eu"
 # Statuses worth another try. A 500 is left out on purpose: the API answers a
 # malformed parameter with a 500, and repeating it cannot help.
 _RETRY_STATUSES = frozenset({429, 502, 503, 504})
+
+# Retries with exponential back-off from 2 s; the ``max_retries`` argument sets
+# their number.
+_RETRY_POLICY = RetryPolicy(statuses=_RETRY_STATUSES, backoff=2.0)
 
 # Days by which a chunk's request runs past the chunk, so rows that straddle
 # the boundary (a week from 30 December to 5 January) are still returned.
@@ -234,7 +234,7 @@ def _endpoint(path: str) -> str:
 # --------------------------------------------------------------------------- #
 # Client
 # --------------------------------------------------------------------------- #
-class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price shortcut per sector
+class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one price shortcut per sector
     """
     Client for the European Commission's Agri-food Data Portal API.
 
@@ -242,7 +242,8 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
     prices, production and weekly trade into typed DataFrames, fetching long
     date ranges in calendar-year chunks. Retries and a request throttle are
     handled internally; every call goes to the API and no answer is stored on
-    disk. No API key is needed.
+    disk. No API key is needed. The session, User-Agent, timeout, throttle and
+    retries come from :class:`wrapkit.client.BaseClient`.
 
     Args:
         timeout (float): Per-request timeout in seconds; the trade services
@@ -256,7 +257,23 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             dropped connection, with exponential back-off.
         chunk_years (int): Calendar years per request for date ranges.
         session (requests.Session | None): Optional pre-configured session.
+            A session given with its own User-Agent keeps it.
     """
+
+    distribution = _DIST
+    project_url = "https://github.com/hmorao95/pyagrifood-client"
+    default_base_url = BASE_URL
+    default_timeout = 120.0
+    rate_limit = RATE_LIMIT
+    throttle_key = _RATE_KEY
+    retry_policy = _RETRY_POLICY
+    logger = _log
+    # A session passed in with its own User-Agent keeps it, as it always has;
+    # the client's User-Agent replaces only the stock ``python-requests`` one.
+    force_user_agent = False
+    # Answers are decoded as requests decides (their charset, else a guess),
+    # as before.
+    response_encoding = None
 
     def __init__(
         self,
@@ -285,33 +302,60 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         if chunk_years < 1:
             msg = f"chunk_years must be at least 1, got {chunk_years}."
             raise ValueError(msg)
-        self.timeout = timeout
         self.chunk_years = chunk_years
-        self._policy = RetryPolicy(
-            max_retries=max_retries, statuses=_RETRY_STATUSES, backoff=2.0
-        )
-        if session is None:
-            session = requests.Session()
-            session.headers["User-Agent"] = _USER_AGENT
-        self.session = session
-        self._throttle = Throttle(
-            requests_per_second, _log, limit=RATE_LIMIT, key=_RATE_KEY
+        # BaseClient owns the session (closed by close() and ``with`` when it
+        # created it), the User-Agent and the throttle: one per host, shared
+        # by every client in the process, gating every attempt.
+        super().__init__(
+            timeout=timeout,
+            session=session,
+            requests_per_second=requests_per_second,
+            max_retries=max_retries,
         )
 
-    def __repr__(self) -> str:
+    @override
+    def _repr_fields(self) -> dict[str, object]:
         """
-        Describe the client.
+        Return what ``repr`` shows: ``AgrifoodClient(timeout=..., chunk_years=...)``.
 
         Returns:
-            str: ``AgrifoodClient(timeout=..., chunk_years=...)``.
+            dict[str, object]: ``timeout`` (BaseClient's field), then
+            ``chunk_years``.
         """
-        return (
-            f"AgrifoodClient(timeout={self.timeout!r}, chunk_years={self.chunk_years})"
-        )
+        return {**super()._repr_fields(), "chunk_years": self.chunk_years}
 
     # ------------------------------------------------------------------ #
     # HTTP
     # ------------------------------------------------------------------ #
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """
+        Turn an HTTP error into a short message; "No results found" passes.
+
+        The "No results found" 404 is not an error: :meth:`_request` reads it
+        as an empty answer.
+
+        Args:
+            resp (requests.Response): The answer.
+            label (str): The service path.
+
+        Raises:
+            RuntimeError: If the API answers with an HTTP error.
+        """
+        if resp.status_code < 400:  # ruff: ignore[magic-value-comparison] - HTTP error statuses
+            return
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        if _is_no_data(resp.status_code, body):
+            return
+        msg = (
+            f"Agri-food API error (HTTP {resp.status_code}) for {label}: "
+            f"{_error_text(resp)}"
+        )
+        raise RuntimeError(msg)
+
     def _request(
         self, endpoint: str, params: Sequence[tuple[str, str]] = ()
     ) -> list[Any] | None:
@@ -335,18 +379,9 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
             RuntimeError: If the API answers with an HTTP error or something
                 other than a JSON list.
         """
-        url = f"{BASE_URL}/{endpoint}"
-        _log.debug("GET %s %s", endpoint, loggable(params, ()))
-        resp = get_with_retries(
-            self.session,
-            url,
-            policy=self._policy,
-            throttle=self._throttle,
-            logger=_log,
-            label=endpoint,
-            params=list(params),
-            timeout=self.timeout,
-        )
+        # BaseClient's _send throttles, retries, logs the request line and
+        # runs _check, which raises for an HTTP error.
+        resp = self._send("GET", endpoint, params=list(params), label=endpoint)
         try:
             body = resp.json()
         except ValueError:
@@ -354,12 +389,6 @@ class AgrifoodClient:  # ruff: ignore[too-many-public-methods] - one price short
         payload: list[Any] | None
         if _is_no_data(resp.status_code, body):
             payload = None
-        elif resp.status_code >= 400:  # ruff: ignore[magic-value-comparison] - HTTP error statuses
-            msg = (
-                f"Agri-food API error (HTTP {resp.status_code}) for {endpoint}: "
-                f"{_error_text(resp)}"
-            )
-            raise RuntimeError(msg)
         elif isinstance(body, list):
             payload = body
         else:
