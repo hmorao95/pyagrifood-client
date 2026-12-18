@@ -1,46 +1,46 @@
 """
-The fake Agri-food service and HTTP stubs shared by the tests.
+This module provides the fake Agri-food service and HTTP stubs shared by the tests.
 
 :class:`FakeAgrifood` answers the client from the trimmed answers in
 ``tests/fixtures`` and mimics the API's filters; :class:`FakeSession` and
 :class:`FakeResponse` stand in for ``requests`` underneath the client.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import json
-from pathlib import Path
-from typing import Any, cast
+import json  # For reading the fixture files
+from pathlib import Path  # For the fixtures folder
+from typing import Any, cast  # For the JSON values and narrowing them
 
-import pandas as pd
+import pandas as pd  # For parsing API dates
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def load(name: str) -> Any:
-    """Read one fixture file."""
+    """This function reads one fixture file."""
     return json.loads((FIXTURES / f"{name}.json").read_text("utf-8"))
 
 
 def day(text: str) -> pd.Timestamp:
-    """Parse an API date."""
+    """This function parses an API date."""
     return pd.Timestamp(pd.to_datetime(text, format="%d/%m/%Y"))
 
 
 class FakeAgrifood:
-    """An in-memory stand-in for the Agri-food services."""
+    """This class is an in-memory stand-in for the Agri-food services."""
 
     def __init__(self) -> None:
-        """Start with no overrides; fixtures are read on demand."""
+        """This method starts with no overrides; fixtures are read on demand."""
         self.calls: list[tuple[str, dict[str, str]]] = []
         self.tables: dict[str, list[Any]] = {}
 
     def last(self, endpoint: str | None = None) -> dict[str, str]:
-        """The parameters of the last request (to one service)."""
+        """This method returns the parameters of the last request (to one service)."""
         return next(q for e, q in reversed(self.calls) if endpoint in {None, e})
 
     def rows(self, endpoint: str) -> list[Any]:
-        """The full table behind one service."""
+        """This method returns the full table behind one service."""
         if endpoint in self.tables:
             return self.tables[endpoint]
         file = FIXTURES / f"{endpoint.replace('/', '_')}.json"
@@ -51,7 +51,7 @@ class FakeAgrifood:
 
     @staticmethod
     def _keep(row: dict[str, Any], query: dict[str, str]) -> bool:
-        """Whether a row passes the member-state, year and date filters."""
+        """This method tells whether a row passes the member-state, year and date filters."""
         states = query.get("memberStateCodes")
         if states and row.get("memberStateCode") not in states.split(","):
             return False
@@ -64,7 +64,7 @@ class FakeAgrifood:
         return True
 
     def request(self, endpoint: str, params: Any = ()) -> list[Any] | None:
-        """Answer one request like the portal would."""
+        """This method answers one request like the portal would."""
         query = dict(params)
         self.calls.append((endpoint, query))
         rows = [

@@ -1,31 +1,35 @@
 """
-DataFrame helpers: numbers, dates, the typed series frame and the tidy shape.
+This module holds DataFrame helpers: numbers, dates, the typed series frame and the tidy shape.
 
 Pure helpers, no HTTP.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import math  # Spots NaN filter values.
-import re  # Price strings, month names and endpoint paths.
-from typing import TYPE_CHECKING, Any
+import math  # For the NaN of an unreadable price
+import re  # For reading price strings
+from typing import TYPE_CHECKING, Any  # For type-only imports and record values
 
-import pandas as pd  # The tabular data type returned throughout.
-from wrapkit.frames import snake, tidy_frame
+import pandas as pd  # For the typed series and tidy frames
+from wrapkit.frames import snake, tidy_frame  # For snake_case columns and tidy shape
 
-from pyagrifood.query import _API_DATE, _missing
+from pyagrifood.query import _API_DATE, _missing  # For API dates and missing values
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt
-    from collections.abc import Iterable, Mapping, Sequence
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import (
+        Iterable,  # For the filter values type alias
+        Mapping,  # For the record type hints
+        Sequence,  # For the rows type hints
+    )
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
 
     #: A period bound: a label (``2024``, ``2024-Q2``, ``2024-06``, a day) or a date.
     type Bound = str | int | dt.date | None
-    from pyagrifood.models import Dataset
+    from pyagrifood.models import Dataset  # For the dataset type hint
 
 
 # Month names (and abbreviations) by their first three letters.
@@ -53,7 +57,7 @@ _MONTHS = {
 
 def _to_number(value: object) -> float:
     """
-    Parse a price as the API writes it.
+    This function parses a price as the API writes it.
 
     Accepts numbers and text such as ``"€673.74"``, ``"€266,86"``,
     ``"€,00"`` or ``"528.9824"``: currency signs and spaces are dropped, a
@@ -93,7 +97,7 @@ def _to_number(value: object) -> float:
 
 def _month_number(value: object) -> int | None:
     """
-    Read a month given as a number or an English (abbreviated) name.
+    This function reads a month given as a number or an English (abbreviated) name.
 
     Args:
         value (object): ``5``, ``"5"``, ``"May"``, ``"January"`` or missing.
@@ -112,7 +116,7 @@ def _month_number(value: object) -> int | None:
 
 def _quarter_month(value: object) -> int | None:
     """
-    Return the first month of a quarter label such as ``Q3``.
+    This function returns the first month of a quarter label such as ``Q3``.
 
     Args:
         value (object): The quarter label, or missing.
@@ -126,7 +130,7 @@ def _quarter_month(value: object) -> int | None:
 
 def _parse_dates(series: pd.Series[Any]) -> pd.Series[Any]:
     """
-    Parse ``dd/mm/yyyy`` text into datetimes (NaT when unparsable).
+    This function parses ``dd/mm/yyyy`` text into datetimes (NaT when unparsable).
 
     Args:
         series (pd.Series[Any]): The text column.
@@ -141,7 +145,7 @@ def _parse_dates(series: pd.Series[Any]) -> pd.Series[Any]:
 
 def _frame(rows: Sequence[Any], column: str = "value") -> pd.DataFrame:
     """
-    Build a frame from an answer, with snake_case columns.
+    This function builds a frame from an answer, with snake_case columns.
 
     Args:
         rows (Sequence[Any]): Records, or plain values (a code list).
@@ -165,7 +169,7 @@ def _frame(rows: Sequence[Any], column: str = "value") -> pd.DataFrame:
 
 def _integers(frame: pd.DataFrame, skip: Iterable[str]) -> pd.DataFrame:
     """
-    Turn numeric columns holding only whole numbers into ``Int64``.
+    This function turns numeric columns holding only whole numbers into ``Int64``.
 
     Weeks, years and month numbers come back as ``int64``, or as ``float64``
     when some rows lack them; both become nullable integers.
@@ -192,7 +196,7 @@ def _integers(frame: pd.DataFrame, skip: Iterable[str]) -> pd.DataFrame:
 
 def _row_dates(frame: pd.DataFrame, spec: Dataset) -> pd.Series[Any]:
     """
-    Return each row's ``date``: the start of its period.
+    This function returns each row's ``date``: the start of its period.
 
     Args:
         frame (pd.DataFrame): The typed rows.
@@ -225,7 +229,7 @@ def _row_dates(frame: pd.DataFrame, spec: Dataset) -> pd.Series[Any]:
 
 def _series_frame(rows: Sequence[Mapping[str, Any]], spec: Dataset) -> pd.DataFrame:
     """
-    Type the rows of a price or production series.
+    This function types the rows of a price or production series.
 
     Dates become datetimes, prices and quantities floats, weeks and years
     nullable integers and text ``string``; a ``date`` column (the start of
@@ -264,7 +268,7 @@ def _series_frame(rows: Sequence[Mapping[str, Any]], spec: Dataset) -> pd.DataFr
 
 def _to_tidy(frame: pd.DataFrame, spec: Dataset) -> pd.DataFrame:
     """
-    Reshape a series frame into the tidy long shape.
+    This function reshapes a series frame into the tidy long shape.
 
     Each measure becomes rows of ``value`` with its unit; production series
     name the measure in a ``measure`` column. Rows without a value are

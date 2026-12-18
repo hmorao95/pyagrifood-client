@@ -1,16 +1,16 @@
-"""Live smoke test against the real Agri-food API (opt in with ``-m live``)."""
+"""This module holds a live smoke test against the real Agri-food API (opt in with ``-m live``)."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pandas as pd
-import pytest
+import pandas as pd  # For the expected dates
+import pytest  # For the live marker
 
-from pyagrifood import AgrifoodClient
+from pyagrifood import AgrifoodClient  # For the client under test
 
 
 @pytest.mark.live
 def test_live_prices() -> None:
-    """French wheat prices and the cereal products from the real API."""
+    """This function checks that French wheat prices and the cereal products come from the real API."""
     client = AgrifoodClient()
     assert "BLTPAN" in set(client.codes("cereals", "product_codes")["product_code"])
     wheat = client.cereal_prices(

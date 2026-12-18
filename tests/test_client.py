@@ -1,5 +1,5 @@
 """
-Tests for :mod:`pyagrifood.client`: prices, production, trade, code lists, HTTP.
+This module tests :mod:`pyagrifood.client`: prices, production, trade, code lists, HTTP.
 
 The tests never touch the network. A small in-memory Agri-food service
 (``fakes.py``), fed with trimmed answers captured from the live API
@@ -10,33 +10,33 @@ period lies inside the range); it answers the client through
 ``requests.Session`` is put underneath that method.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import json
-from pathlib import Path
-from typing import Any, cast
+import json  # For encoding fake JSON bodies
+from pathlib import Path  # For the tmp_path type hints
+from typing import Any, cast  # For JSON values and narrowing fakes
 
-import pandas as pd
-import pytest
-import requests
-from wrapkit.testing import FakeSession as WrapkitSession
+import pandas as pd  # For expected timestamps
+import pytest  # For approximate values and expected errors
+import requests  # For the session type the fakes stand in for
+from wrapkit.testing import FakeSession as WrapkitSession  # For wrapkit's fake session
 
-from fakes import FakeAgrifood, load
+from fakes import FakeAgrifood, load  # For the fake service and fixture rows
 from pyagrifood import (
-    DATASETS,
-    MEMBER_STATES,
-    RATE_LIMIT,
-    AgrifoodClient,
-    RateLimitError,
-    datasets,
-    incremental,
+    DATASETS,  # For the dataset registry
+    MEMBER_STATES,  # For the member-state codes
+    RATE_LIMIT,  # For the published request limit
+    AgrifoodClient,  # For the client under test
+    RateLimitError,  # For refusing a faster request rate
+    datasets,  # For the dataset helpers
+    incremental,  # For the incremental helpers
 )
-from pyagrifood import client as client_module
-from pyagrifood import query as query_module
+from pyagrifood import client as client_module  # For the client module helpers
+from pyagrifood import query as query_module  # For the query helpers
 
 
 def test_small_helpers() -> None:
-    """Filter values, member states, names and endpoints."""
+    """This function checks that filter values, member states, names and endpoints are normalised."""
     assert query_module._as_list(None) == []
     assert query_module._as_list("FR") == ["FR"]
     assert query_module._as_list(2024) == ["2024"]
@@ -69,7 +69,7 @@ def test_small_helpers() -> None:
 
 
 def test_datasets_and_member_states() -> None:
-    """The static listings."""
+    """This function checks that the static listings are complete."""
     table = AgrifoodClient.datasets()
     assert len(table) == len(DATASETS)
     cereals = table.set_index("key").loc["cereals"]
@@ -84,7 +84,7 @@ def test_datasets_and_member_states() -> None:
 
 
 def test_cereal_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Typed default frame: dates, decimal commas, null prices."""
+    """This function checks that the typed default frame reads dates, decimal commas and null prices."""
     frame = client.cereal_prices(
         "2024-11", "2025-09", ["FR", "DK", "EU+UK", "LT"], product_codes=["DUR", "BLT"]
     )
@@ -119,7 +119,7 @@ def test_cereal_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 def test_prices_without_dates_send_no_date(
     client: AgrifoodClient, fake: FakeAgrifood
 ) -> None:
-    """No start means one request without a date range."""
+    """This function checks that no start means one request without a date range."""
     frame = client.prices("pigmeat", member_states="se", marketing_years=2025)
     assert fake.last() == {"memberStateCodes": "SE", "marketingYears": "2025"}
     assert frame["pig_class"].tolist() == ["Piglet"]
@@ -129,7 +129,7 @@ def test_prices_without_dates_send_no_date(
 def test_chunks_keep_new_year_weeks_once(
     monkeypatch: pytest.MonkeyPatch, fake: FakeAgrifood
 ) -> None:
-    """A week across a chunk boundary is fetched by the earlier chunk only."""
+    """This function checks that a week across a chunk boundary is fetched by the earlier chunk only."""
 
     def week(begin: str, end: str, number: int, price: str) -> dict[str, Any]:
         return {
@@ -264,7 +264,7 @@ def test_price_shortcuts(
     endpoint: str,
     expected: dict[str, str],
 ) -> None:
-    """Each shortcut reaches its service with the API's parameter names."""
+    """This function checks that each shortcut reaches its service with the API's parameter names."""
     frame = getattr(client, method)(**kwargs)
     query = fake.last(endpoint)
     assert query == expected
@@ -277,14 +277,14 @@ def test_price_shortcuts(
 
 
 def test_shortcut_keys_match_datasets() -> None:
-    """The shortcut names map to price datasets."""
+    """This function checks that the shortcut names map to price datasets."""
     for name in ("egg", "sheep_goat", "fruit_veg", "olive_oil", "raw_milk"):
         key = {"egg": "eggs"}.get(name, name)
         assert DATASETS[key].kind == "prices"
 
 
 def test_monthly_prices_and_other_datasets(client: AgrifoodClient) -> None:
-    """Monthly series, cuts and live animals through prices()."""
+    """This function checks that monthly series, cuts and live animals work through prices()."""
     milk = client.raw_milk_prices("2025-06", "2025-06", "DE", tidy=True)
     assert milk["date"].tolist() == [pd.Timestamp("2025-06-01")] * 2
     crops = client.prices("protein_crops", "2024-07", "2024-07", tidy=True)
@@ -300,7 +300,7 @@ def test_monthly_prices_and_other_datasets(client: AgrifoodClient) -> None:
 
 
 def test_fertiliser_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Dates from year and month; start/end become years and cut the rows."""
+    """This function checks that dates come from year and month, and start/end become years and cut the rows."""
     frame = client.fertiliser_prices("2020-12", "2025-01")
     assert fake.last()["years"] == "2020,2021,2022,2023,2024,2025"
     assert frame["date"].tolist() == list(
@@ -322,7 +322,7 @@ def test_fertiliser_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 def test_quarter_fallback(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """A row with a quarter but no month starts at the quarter."""
+    """This function checks that a row with a quarter but no month starts at the quarter."""
     row = {**load("fertiliser_prices")[0], "month": None, "quarter": "Q2"}
     fake.tables["fertiliser/prices"] = [row, {**row, "year": None}]
     frame = client.fertiliser_prices()
@@ -331,7 +331,7 @@ def test_quarter_fallback(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 def test_sugar_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Sugar has no date filter: the rows are cut by month."""
+    """This function checks that sugar has no date filter: the rows are cut by month."""
     frame = client.sugar_prices("2025-09", "2025-09", regions="Region 1")
     assert fake.last() == {"regions": "Region 1"}
     assert frame["date"].unique().tolist() == [pd.Timestamp("2025-09-01")]
@@ -350,7 +350,7 @@ def test_sugar_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 def test_unknown_filter_and_empty_answers(
     client: AgrifoodClient, fake: FakeAgrifood
 ) -> None:
-    """Unknown filters are refused; nothing matched gives typed empty frames."""
+    """This function checks that unknown filters are refused; nothing matched gives typed empty frames."""
     with pytest.raises(ValueError, match="Unknown filter 'pig_class' for pigmeat"):
         client.prices("pigmeat", pig_class="S")
     with pytest.raises(ValueError, match="Unknown prices"):
@@ -376,7 +376,7 @@ def test_unknown_filter_and_empty_answers(
 
 
 def test_empty_filter_is_refused(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """A filter given but empty raises instead of returning every row."""
+    """This function checks that a filter given but empty raises instead of returning every row."""
     with pytest.raises(ValueError, match="product_codes was given but holds no"):
         client.prices("cereals", "2025", "2025", product_codes=[])
     with pytest.raises(ValueError, match="member_states was given but holds no"):
@@ -389,7 +389,7 @@ def test_empty_filter_is_refused(client: AgrifoodClient, fake: FakeAgrifood) -> 
 
 
 def test_cereal_production(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Annual crop production, tidy with units."""
+    """This function checks that annual crop production comes tidy with units."""
     frame = client.production("cereals", "2023", "2024", "FR", crops="Barley")
     assert fake.last() == {
         "memberStateCodes": "FR",
@@ -410,7 +410,7 @@ def test_cereal_production(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 def test_meat_and_dairy_production(client: AgrifoodClient) -> None:
-    """Monthly slaughterings and dairy volumes with per-row units."""
+    """This function checks that monthly slaughterings and dairy volumes come with per-row units."""
     beef = client.production("beef", "2025-01", "2025-01", tidy=True)
     assert set(beef["date"]) == {pd.Timestamp("2025-01-01")}
     assert set(beef["unit"]) == {"1000 t", "1000 head", "kg/head"}
@@ -424,7 +424,7 @@ def test_meat_and_dairy_production(client: AgrifoodClient) -> None:
 
 
 def test_trade(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Weekly trade: parameter names and types."""
+    """This function checks that weekly trade sends the right parameter names and types."""
     frame = client.trade(
         "Export",
         "pt",
@@ -458,7 +458,7 @@ def test_trade(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 def test_codes(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Code lists as records or plain strings."""
+    """This function checks that code lists come as records or plain strings."""
     products = client.codes("cereals", "product_codes")
     assert list(products.columns) == ["product_name", "product_code"]
     assert fake.last() == {}
@@ -480,7 +480,7 @@ def test_codes(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 def test_query(client: AgrifoodClient, fake: FakeAgrifood) -> None:
-    """Any service, parameters joined by commas."""
+    """This function checks that any service can be read, with parameters joined by commas."""
     fake.tables["organic/prices"] = [{"organicPrice": 1.5, "memberStateCode": "FR"}]
     frame = client.query(
         "/api/organic/prices",
@@ -502,10 +502,10 @@ def test_query(client: AgrifoodClient, fake: FakeAgrifood) -> None:
 
 
 class FakeResponse:
-    """A minimal stand-in for :class:`requests.Response`."""
+    """This class is a minimal stand-in for :class:`requests.Response`."""
 
     def __init__(self, status: int, body: Any = None, text: str = "") -> None:
-        """Set up the fake."""
+        """This method sets up the fake."""
         self.status_code = status
         self._body = body
         self.text = text if body is None else json.dumps(body)
@@ -513,7 +513,7 @@ class FakeResponse:
         self.headers: dict[str, str] = {}
 
     def json(self) -> Any:
-        """Return the decoded body, or fail like a non-JSON answer."""
+        """This method returns the decoded body, or fails like a non-JSON answer."""
         if self._body is None:
             msg = "not JSON"
             raise ValueError(msg)
@@ -521,22 +521,22 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Answers GETs from a queue of responses and records the calls."""
+    """This class answers GETs from a queue of responses and records the calls."""
 
     def __init__(self, *responses: FakeResponse) -> None:
-        """Set up the fake."""
+        """This method sets up the fake."""
         self.responses = list(responses)
         self.calls: list[dict[str, Any]] = []
         self.headers: dict[str, str] = {}
 
     def get(self, url: str, **kwargs: Any) -> FakeResponse:
-        """Return the next queued response."""
+        """This method returns the next queued response."""
         self.calls.append({"url": url, **kwargs})
         return self.responses.pop(0)
 
 
 def _session_client(session: FakeSession, **kwargs: Any) -> AgrifoodClient:
-    """Build a client on a fake session (its sleeps are recorded, not slept)."""
+    """This function builds a client on a fake session (its sleeps are recorded, not slept)."""
     return AgrifoodClient(
         requests_per_second=None,
         session=cast("requests.Session", session),
@@ -545,7 +545,7 @@ def _session_client(session: FakeSession, **kwargs: Any) -> AgrifoodClient:
 
 
 def test_request_answers_and_never_caches() -> None:
-    """Answers and "No results found" are decoded; repeats go to the API again."""
+    """This function checks that answers and "No results found" are decoded; repeats go to the API again."""
     session = FakeSession(
         FakeResponse(200, load("dairy_prices")),
         FakeResponse(404, load("error_no_data")),
@@ -566,7 +566,7 @@ def test_request_answers_and_never_caches() -> None:
 
 
 def test_default_session_and_repr(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The client's own session sends its User-Agent; repr and validation."""
+    """This function checks that the client's own session sends its User-Agent, and checks repr and validation."""
     client = AgrifoodClient()
     sent: list[dict[str, Any]] = []
 
@@ -590,7 +590,7 @@ def test_default_session_and_repr(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_callers_session_keeps_its_user_agent() -> None:
-    """A session with its own User-Agent keeps it (force_user_agent is off)."""
+    """This function checks that a session with its own User-Agent keeps it (force_user_agent is off)."""
     session = FakeSession(FakeResponse(200, []))
     session.headers["User-Agent"] = "custom/1.0"
     client = _session_client(session)
@@ -599,7 +599,7 @@ def test_callers_session_keeps_its_user_agent() -> None:
 
 
 def test_stock_user_agent_is_replaced() -> None:
-    """A session with only the python-requests User-Agent sends the client's."""
+    """This function checks that a session with only the python-requests User-Agent sends the client's."""
     session = FakeSession(FakeResponse(200, []))
     session.headers["User-Agent"] = "python-requests/2.32.0"
     client = _session_client(session)
@@ -608,7 +608,7 @@ def test_stock_user_agent_is_replaced() -> None:
 
 
 def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``with`` closes the client's own session, never one passed in."""
+    """This function checks that ``with`` closes the client's own session, never one passed in."""
     session = WrapkitSession()
     with AgrifoodClient(session=session):
         pass
@@ -620,7 +620,7 @@ def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_http_errors_are_short() -> None:
-    """Error answers become one-line messages."""
+    """This function checks that error answers become one-line messages."""
     session = FakeSession(
         FakeResponse(500, load("error_bad_date")),
         FakeResponse(404, load("error_no_resource")),
@@ -660,7 +660,7 @@ def test_http_errors_are_short() -> None:
 
 
 def test_no_data_detection() -> None:
-    """Only the 404 that says so means no data."""
+    """This function checks that only the 404 that says so means no data."""
     assert client_module._is_no_data(404, load("error_no_data"))
     assert not client_module._is_no_data(404, load("error_no_resource"))
     assert not client_module._is_no_data(500, load("error_no_data"))
@@ -668,7 +668,7 @@ def test_no_data_detection() -> None:
 
 
 def test_retries_but_not_on_bad_parameters() -> None:
-    """503 is retried; the 500 for a malformed parameter is not."""
+    """This function checks that 503 is retried; the 500 for a malformed parameter is not."""
     session = FakeSession(
         FakeResponse(503, {"message": "busy"}),
         FakeResponse(200, []),
@@ -683,7 +683,7 @@ def test_retries_but_not_on_bad_parameters() -> None:
 
 
 def test_rate_limit_default_is_one_per_second() -> None:
-    """The default, ``None`` and ``0`` all mean the limit: one request a second."""
+    """This function checks that the default, ``None`` and ``0`` all mean the limit: one request a second."""
     assert RATE_LIMIT.interval == pytest.approx(1.0)
     assert "no published limit" in RATE_LIMIT.source
     for rate in (None, 0, 1.0):
@@ -693,7 +693,7 @@ def test_rate_limit_default_is_one_per_second() -> None:
 
 
 def test_rate_limit_allows_slower_but_not_faster() -> None:
-    """A slower rate is kept; a faster one raises at construction."""
+    """This function checks that a slower rate is kept; a faster one raises at construction."""
     slow = AgrifoodClient(requests_per_second=0.25)
     assert slow._throttle.interval == pytest.approx(4.0)
     with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
@@ -701,7 +701,7 @@ def test_rate_limit_allows_slower_but_not_faster() -> None:
 
 
 def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
-    """Requests from any client are spaced a second apart."""
+    """This function checks that requests from any client are spaced a second apart."""
     session = FakeSession(FakeResponse(200, []), FakeResponse(200, []))
     first = _session_client(session)
     second = _session_client(session)
@@ -712,7 +712,7 @@ def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
 
 
 def test_repeat_requests_are_throttled(sleeps: list[float]) -> None:
-    """With no cache, a repeat request is sent again and waits its turn."""
+    """This function checks that with no cache, a repeat request is sent again and waits its turn."""
     session = FakeSession(FakeResponse(200, []), FakeResponse(200, []))
     client = _session_client(session)
     assert client._request("a") == []
@@ -722,7 +722,7 @@ def test_repeat_requests_are_throttled(sleeps: list[float]) -> None:
 
 
 def test_retries_wait_on_throttle(sleeps: list[float]) -> None:
-    """Each retry waits its back-off and then for the throttle too."""
+    """This function checks that each retry waits its back-off and then for the throttle too."""
     session = FakeSession(FakeResponse(502, {}), FakeResponse(200, []))
     client = _session_client(session, max_retries=1)
     assert client._request("x") == []
@@ -733,7 +733,7 @@ def test_retries_wait_on_throttle(sleeps: list[float]) -> None:
 
 
 def test_retry_after_is_honoured(sleeps: list[float]) -> None:
-    """A 429's Retry-After is waited out in full; one over 120 s is not retried."""
+    """This function checks that a 429's Retry-After is waited out in full; one over 120 s is not retried."""
     busy = FakeResponse(429, {"message": "slow down"})
     busy.headers["Retry-After"] = "90"
     session = FakeSession(busy, FakeResponse(200, []))
@@ -749,7 +749,7 @@ def test_retry_after_is_honoured(sleeps: list[float]) -> None:
 
 
 def test_writers(client: AgrifoodClient, tmp_path: Path) -> None:
-    """Each writer fetches and writes its format."""
+    """This function checks that each writer fetches and writes its format."""
     args = {"start": "2025-09", "end": "2025-09", "member_states": "NL"}
     csv = client.to_csv(tmp_path / "d.csv", "dairy", **args, as_polars=True)
     assert pd.read_csv(csv)["product"].tolist() == ["BUTTER", "SMP", "WHEYPOWDER"]

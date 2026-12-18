@@ -1,21 +1,21 @@
 """
-Query parameters: filter values, member states, date bounds and year chunks.
+This module builds the query parameters: filter values, member states, date bounds and year chunks.
 
 Pure helpers, no HTTP.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import math  # Spots NaN filter values.
-from typing import TYPE_CHECKING
+import math  # For spotting NaN filter values
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd  # The tabular data type returned throughout.
-from wrapkit.frames import period_end, period_start
+import pandas as pd  # For missing values and the day arithmetic
+from wrapkit.frames import period_end, period_start  # For the period bounds of a label
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt
-    from collections.abc import Iterable
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import Iterable  # For the filter values type alias
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -36,7 +36,7 @@ _MEMBER_STATE_ALIASES = {"GR": "EL"}
 # --------------------------------------------------------------------------- #
 def _missing(value: object) -> bool:
     """
-    Tell whether a scalar is a missing value.
+    This function tells whether a scalar is a missing value.
 
     Args:
         value (object): Any value.
@@ -51,7 +51,7 @@ def _missing(value: object) -> bool:
 
 def _as_list(values: Values) -> list[str]:
     """
-    Normalise a filter value to a list of non-empty strings.
+    This function normalises a filter value to a list of non-empty strings.
 
     A single string or number is one value; ``None`` gives an empty list and
     missing entries are skipped.
@@ -71,7 +71,7 @@ def _as_list(values: Values) -> list[str]:
 
 def _filter(values: Values, name: str) -> list[str]:
     """
-    Normalise a filter value, refusing one that is given but empty.
+    This function normalises a filter value, refusing one that is given but empty.
 
     ``None`` means no filter. A filter given with no value (``[]``, ``""``
     or only missing entries) would otherwise be dropped and the query would
@@ -99,7 +99,7 @@ def _filter(values: Values, name: str) -> list[str]:
 
 def _member_states(values: Values) -> list[str]:
     """
-    Normalise member-state codes: upper case, ``GR`` as ``EL``.
+    This function normalises member-state codes: upper case, ``GR`` as ``EL``.
 
     Args:
         values (Values): One code or several.
@@ -114,7 +114,7 @@ def _member_states(values: Values) -> list[str]:
 
 def _blank(bound: Bound) -> bool:
     """
-    Tell whether a period bound was left out.
+    This function tells whether a period bound was left out.
 
     Args:
         bound (Bound): The bound.
@@ -127,7 +127,7 @@ def _blank(bound: Bound) -> bool:
 
 def _bounds(start: Bound, end: Bound) -> tuple[pd.Timestamp, pd.Timestamp] | None:
     """
-    Turn ``start``/``end`` into inclusive first and last days.
+    This function turns ``start``/``end`` into inclusive first and last days.
 
     A period label covers its period: ``end="2024"`` is 31 December 2024 and
     ``end="2024-06"`` 30 June 2024. No ``end`` means today; no ``start``
@@ -169,7 +169,7 @@ def _year_chunks(
     low: pd.Timestamp, high: pd.Timestamp, years: int
 ) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
     """
-    Split an inclusive day range into chunks of whole calendar years.
+    This function splits an inclusive day range into chunks of whole calendar years.
 
     Args:
         low (pd.Timestamp): First day.
@@ -192,7 +192,7 @@ def _year_chunks(
 
 def _api_date(stamp: pd.Timestamp) -> str:
     """
-    Format a day as the API expects it.
+    This function formats a day as the API expects it.
 
     Args:
         stamp (pd.Timestamp): The day.

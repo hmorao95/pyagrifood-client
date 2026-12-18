@@ -1,19 +1,19 @@
 """
-The price and production series by key, the trade service and the member states.
+This module holds the price and production series by key, the trade service and the member states.
 
 Pure data and helpers, no HTTP.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-from pyagrifood.models import CodeList, Dataset, Measure
+from pyagrifood.models import CodeList, Dataset, Measure  # For the registry records
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt
-    from collections.abc import Iterable
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import Iterable  # For the filter values type alias
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -59,7 +59,7 @@ MEMBER_STATES: dict[str, str] = {
 
 def _camel(name: str) -> str:
     """
-    Turn a snake_case filter name into the API's camelCase spelling.
+    This function turns a snake_case filter name into the API's camelCase spelling.
 
     Args:
         name (str): Such as ``product_codes``.
@@ -73,7 +73,7 @@ def _camel(name: str) -> str:
 
 def _filters(*names: str, **renamed: str) -> tuple[tuple[str, str], ...]:
     """
-    Build a filter table, camelCasing names unless the API spells them apart.
+    This function builds a filter table, camelCasing names unless the API spells them apart.
 
     Args:
         *names (str): Filter names whose API name is their camelCase form.
@@ -87,7 +87,7 @@ def _filters(*names: str, **renamed: str) -> tuple[tuple[str, str], ...]:
 
 def _codes(**lists: tuple[str, str]) -> tuple[tuple[str, CodeList], ...]:
     """
-    Build a code-list table.
+    This function builds a code-list table.
 
     Args:
         **lists (tuple[str, str]): Filter name to ``(endpoint, column)``.
@@ -592,7 +592,7 @@ _TRADE_CODES: dict[str, CodeList] = {
 
 def _dataset(name: str, kind: str | None = None) -> Dataset:
     """
-    Return a dataset by key.
+    This function returns a dataset by key.
 
     Matching ignores case, and hyphens count as underscores. For the
     production kind the ``_production`` suffix may be left out

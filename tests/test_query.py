@@ -1,15 +1,15 @@
-"""Tests for :mod:`pyagrifood.query`: date bounds and year chunks."""
+"""This module tests :mod:`pyagrifood.query`: date bounds and year chunks."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pandas as pd
-import pytest
+import pandas as pd  # For the expected days and freezing today
+import pytest  # For monkeypatching and expected errors
 
-from pyagrifood import query
+from pyagrifood import query  # For the query helpers under test
 
 
 def test_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Period labels cover their period; no end means today."""
+    """This function checks that period labels cover their period; no end means today."""
     day = pd.Timestamp
     assert query._bounds("2024", "2024") == (day("2024-01-01"), day("2024-12-31"))
     assert query._bounds("2024-Q2", "2024-06") == (
@@ -32,7 +32,7 @@ def test_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_year_chunks() -> None:
-    """Ranges split on calendar years and cover the range exactly."""
+    """This function checks that ranges split on calendar years and cover the range exactly."""
     day = pd.Timestamp
     assert query._year_chunks(day("2023-06-15"), day("2025-02-01"), 1) == [
         (day("2023-06-15"), day("2023-12-31")),

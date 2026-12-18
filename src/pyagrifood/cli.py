@@ -1,31 +1,36 @@
 """
-The python-fire command line of :mod:`pyagrifood`.
+This module builds the python-fire command line of :mod:`pyagrifood`.
 
 A small :class:`_Cli` facade that `python-fire
 <https://github.com/google/python-fire>`_ turns into the ``pyagrifood-client``
 command, :func:`main` and the console-script entry point :func:`cli`.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Price strings, month names and endpoint paths.
-from pathlib import Path  # Cross-platform paths for the outputs.
-from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qsl  # Reads the CLI's query parameters.
+import re  # For splitting multi-value arguments on ; or ,
+from pathlib import Path  # For the path of the CSV to update
+from typing import TYPE_CHECKING, Any  # For type-only imports and the filter values
+from urllib.parse import parse_qsl  # For reading the query command's parameters
 
-import requests  # The network errors the CLI reports.
-from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
-from wrapkit.io import write_frame
-from wrapkit.log import configure_logging, package_logger
+import requests  # For the network errors the CLI reports
+from wrapkit.cli import (
+    as_text,  # For passing date bounds on as text
+    resolve_out,  # For placing bare file names under outputs/
+    run,  # For running the Fire command line
+    set_parse_fns,  # For keeping code-like arguments as text
+)
+from wrapkit.io import write_frame  # For writing frames by file extension
+from wrapkit.log import configure_logging, package_logger  # For the CLI log handlers
 
-from pyagrifood.client import AgrifoodClient
-from pyagrifood.incremental import _last_stored_date
+from pyagrifood.client import AgrifoodClient  # For the client the commands call
+from pyagrifood.incremental import _last_stored_date  # For checking a CSV holds rows
 
 if TYPE_CHECKING:
-    import datetime as dt
-    from collections.abc import Iterable, Mapping
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import Iterable, Mapping  # For the filter type hints
 
-    import pandas as pd
+    import pandas as pd  # For the frame type hint
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -67,7 +72,7 @@ _RAW_TEXT_ARGS = (
 
 def _split(value: object) -> list[str] | None:
     """
-    Split a CLI multi-value argument on ``;`` or ``,``.
+    This function splits a CLI multi-value argument on ``;`` or ``,``.
 
     Args:
         value (object): The raw argument (a string, a number, or a tuple
@@ -85,7 +90,7 @@ def _split(value: object) -> list[str] | None:
 
 def _cli_filters(filters: Mapping[str, object]) -> dict[str, Values]:
     """
-    Turn the CLI's extra ``--name value`` flags into filters.
+    This function turns the CLI's extra ``--name value`` flags into filters.
 
     Fire passes them with underscores in place of hyphens; values with
     commas arrive as tuples.
@@ -101,7 +106,7 @@ def _cli_filters(filters: Mapping[str, object]) -> dict[str, Values]:
 
 class _Cli:
     """
-    Command-line facade over :class:`AgrifoodClient`, exposed through python-fire.
+    This class is the command-line facade over :class:`AgrifoodClient`, exposed through python-fire.
 
     Each method becomes a subcommand. Tables are returned as text; with
     ``--out`` the result is written instead (the suffix picks CSV, Excel,
@@ -115,7 +120,7 @@ class _Cli:
 
     def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
         """
-        Set up CLI logging and a default :class:`AgrifoodClient`.
+        This method sets up CLI logging and a default :class:`AgrifoodClient`.
 
         Tests replace ``_client`` with a client fed by a fake API.
 
@@ -137,7 +142,7 @@ class _Cli:
     @staticmethod
     def _show(frame: pd.DataFrame, out: str | None) -> str:
         """
-        Render a frame as text, or write it to ``out``.
+        This method renders a frame as text, or writes it to ``out``.
 
         Args:
             frame (pd.DataFrame): The result.
@@ -156,7 +161,7 @@ class _Cli:
 
     def datasets(self, kind: str | None = None, out: str | None = None) -> str:
         """
-        List the price and production datasets with their filters.
+        This method lists the price and production datasets with their filters.
 
         Args:
             kind (str | None): ``prices`` or ``production``.
@@ -172,7 +177,7 @@ class _Cli:
 
     def member_states(self) -> str:
         """
-        List the member-state codes.
+        This method lists the member-state codes.
 
         Returns:
             str: The table.
@@ -183,7 +188,7 @@ class _Cli:
         self, dataset: str, name: str | None = None, out: str | None = None
     ) -> str:
         """
-        List the values a dataset's filter accepts.
+        This method lists the values a dataset's filter accepts.
 
         Args:
             dataset (str): A dataset key, or ``trade``.
@@ -207,7 +212,7 @@ class _Cli:
         **filters: object,
     ) -> str:
         """
-        Fetch a price series, e.g. ``prices cereals --start 2024 --member-states FR``.
+        This method fetches a price series, e.g. ``prices cereals --start 2024 --member-states FR``.
 
         Args:
             dataset (str): A price dataset (``cereals``, ``beef``, ...).
@@ -245,7 +250,7 @@ class _Cli:
         **filters: object,
     ) -> str:
         """
-        Fetch production volumes, e.g. ``production cereals --start 2020``.
+        This method fetches production volumes, e.g. ``production cereals --start 2020``.
 
         Args:
             sector (str): ``cereals``, ``oilseeds``, ``beef``, ``pigmeat``,
@@ -280,7 +285,7 @@ class _Cli:
         **filters: object,
     ) -> str:
         """
-        Fetch weekly TAXUD trade, e.g. ``trade export --sectors Cereals --weeks 10``.
+        This method fetches weekly TAXUD trade, e.g. ``trade export --sectors Cereals --weeks 10``.
 
         Args:
             flow (str): ``export`` or ``import``.
@@ -302,7 +307,7 @@ class _Cli:
         self, endpoint: str, params: str | None = None, out: str | None = None
     ) -> str:
         """
-        Read any service (``organic/prices``, ``sugar/production``, code lists, ...).
+        This method reads any service (``organic/prices``, ``sugar/production``, code lists, ...).
 
         Args:
             endpoint (str): The service path.
@@ -328,7 +333,7 @@ class _Cli:
         **filters: object,
     ) -> str:
         """
-        Incrementally update a tidy CSV and report the row count.
+        This method incrementally updates a tidy CSV and reports the row count.
 
         Args:
             path (str): CSV to create or update; a bare name goes to ``outputs/``.
@@ -360,7 +365,7 @@ set_parse_fns(_Cli, dict.fromkeys(_RAW_TEXT_ARGS, str))
 
 def main() -> None:
     """
-    Run the Fire-generated command-line interface.
+    This function runs the Fire-generated command-line interface.
 
     An expected error (unknown dataset or filter, bad date, HTTP failure)
     prints a concise ``Error: ...`` message on stderr and exits with code 1
@@ -377,7 +382,7 @@ def main() -> None:
 
 def cli() -> None:
     """
-    Run the ``pyagrifood-client`` console script (and ``python -m pyagrifood``).
+    This function runs the ``pyagrifood-client`` console script (and ``python -m pyagrifood``).
 
     The console-script wrapper passes the entry point's return value to
     ``sys.exit``; this returns ``None``, so a successful command exits 0 after

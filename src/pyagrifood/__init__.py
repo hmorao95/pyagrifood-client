@@ -1,5 +1,5 @@
 """
-Public package interface for :mod:`pyagrifood`.
+This module defines the public package interface of :mod:`pyagrifood`.
 
 This package wraps the API of the European Commission's Agri-food Data Portal
 (DG AGRI), which publishes EU market data: weekly and monthly prices by
@@ -25,13 +25,24 @@ Exports:
     main: Entry point for the ``python-fire`` command-line interface.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pyagrifood.cli import main
-from pyagrifood.client import BASE_URL, RATE_LIMIT, AgrifoodClient
-from pyagrifood.datasets import DATASETS, MEMBER_STATES
-from pyagrifood.exceptions import RateLimitError
-from pyagrifood.models import CodeList, Dataset, Measure
+from pyagrifood.cli import main  # For re-exporting the CLI entry point
+from pyagrifood.client import (
+    BASE_URL,  # For re-exporting the API root
+    RATE_LIMIT,  # For re-exporting the request limit
+    AgrifoodClient,  # For re-exporting the client
+)
+from pyagrifood.datasets import (
+    DATASETS,  # For re-exporting the dataset registry
+    MEMBER_STATES,  # For re-exporting the member-state codes
+)
+from pyagrifood.exceptions import RateLimitError  # For re-exporting the rate error
+from pyagrifood.models import (
+    CodeList,  # For re-exporting the code-list record
+    Dataset,  # For re-exporting the dataset record
+    Measure,  # For re-exporting the measure record
+)
 
 #: The package version (kept equal to pyproject.toml and CITATION.cff).
 __version__ = "0.2.0"

@@ -1,14 +1,14 @@
-"""Records of :mod:`pyagrifood`: :class:`Dataset`, :class:`Measure` and :class:`CodeList`."""
+"""This module defines the records of :mod:`pyagrifood`: :class:`Dataset`, :class:`Measure` and :class:`CodeList`."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from dataclasses import dataclass  # Builds the immutable registry types.
-from typing import TYPE_CHECKING
+from dataclasses import dataclass  # For the immutable registry types
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt
-    from collections.abc import Iterable
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import Iterable  # For the filter values type alias
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Measure:
     """
-    One value column of a dataset and where its unit comes from.
+    This class describes one value column of a dataset and where its unit comes from.
 
     Attributes:
         column (str): The snake_case value column (``price``, ``tonnes``).
@@ -39,7 +39,7 @@ class Measure:
 @dataclass(frozen=True)
 class CodeList:
     """
-    A service that lists the values a filter accepts.
+    This class is a service that lists the values a filter accepts.
 
     Attributes:
         endpoint (str): The service below :data:`BASE_URL`.
@@ -53,7 +53,7 @@ class CodeList:
 @dataclass(frozen=True)
 class Dataset:
     """
-    Describe one price or production series of the portal.
+    This class describes one price or production series of the portal.
 
     Attributes:
         key (str): Short name used throughout the package (``cereals``).
@@ -93,7 +93,7 @@ class Dataset:
     @property
     def params(self) -> dict[str, str]:
         """
-        Map each Python filter name to its API parameter.
+        This method maps each Python filter name to its API parameter.
 
         Returns:
             dict[str, str]: ``{"product_codes": "productCodes", ...}``.
@@ -103,7 +103,7 @@ class Dataset:
     @property
     def code_lists(self) -> dict[str, CodeList]:
         """
-        Map each filter that has a code list to it.
+        This method maps each filter that has a code list to it.
 
         Returns:
             dict[str, CodeList]: ``{"product_codes": CodeList(...), ...}``.

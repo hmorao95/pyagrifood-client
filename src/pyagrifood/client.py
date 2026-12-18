@@ -1,5 +1,5 @@
 """
-The client for the European Commission's Agri-food Data Portal API.
+This module is the client for the European Commission's Agri-food Data Portal API.
 
 DG AGRI's Agri-food Data Portal (``https://agridata.ec.europa.eu``) publishes
 the EU market data the Commission collects from the member states: weekly and
@@ -63,55 +63,78 @@ Command line:
     pyagrifood-client update-csv pigs.csv pigmeat --member-states ES --start 2015
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Price strings, month names and endpoint paths.
-from pathlib import Path  # Cross-platform paths for the outputs.
-from typing import TYPE_CHECKING, Any, Literal, overload, override
+import re  # For the no-data message and service path checks
+from pathlib import Path  # For the output file paths
+from typing import (
+    TYPE_CHECKING,  # For imports needed only by the type checker
+    Any,  # For the decoded JSON values
+    Literal,  # For the as_polars overload flags
+    overload,  # For the pandas or polars return overloads
+    override,  # For marking the BaseClient hooks
+)
 
-import pandas as pd  # The tabular data type returned throughout.
-from wrapkit.client import BaseClient
-from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RateLimit, RetryPolicy
-from wrapkit.incremental import read_existing, select_new, upsert
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+import pandas as pd  # For the result frames and the chunk overlap
+from wrapkit.client import BaseClient  # For the shared HTTP client base
+from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
+from wrapkit.http import RateLimit, RetryPolicy  # For the request limit and retry rules
+from wrapkit.incremental import (
+    read_existing,  # For reading an earlier extract
+    select_new,  # For finding new and revised rows
+    upsert,  # For merging fresh rows into the CSV
+)
+from wrapkit.io import write_frame  # For writing frames to files
+from wrapkit.log import package_logger  # For the package logger
 
 from pyagrifood.datasets import (
-    _TRADE_CODES,
-    _TRADE_FILTERS,
-    _TRADE_FLOWS,
-    _TRADE_VALUES,
-    DATASETS,
-    MEMBER_STATES,
-    _dataset,
+    _TRADE_CODES,  # For the trade code lists
+    _TRADE_FILTERS,  # For the trade filter names
+    _TRADE_FLOWS,  # For checking the trade flow
+    _TRADE_VALUES,  # For the trade value columns
+    DATASETS,  # For the dataset registry
+    MEMBER_STATES,  # For the member-state listing
+    _dataset,  # For looking up a dataset
 )
-from pyagrifood.frames import _frame, _integers, _series_frame, _to_tidy
-from pyagrifood.incremental import _begins_after, _last_stored_date, _values
+from pyagrifood.frames import (
+    _frame,  # For building frames from answers
+    _integers,  # For whole-number columns as Int64
+    _series_frame,  # For typing the series rows
+    _to_tidy,  # For the tidy output shape
+)
+from pyagrifood.incremental import (
+    _begins_after,  # For dropping rows a later chunk fetches
+    _last_stored_date,  # For the last date in a stored CSV
+    _values,  # For narrowing filter values
+)
 from pyagrifood.query import (
-    _api_date,
-    _as_list,
-    _bounds,
-    _filter,
-    _member_states,
-    _year_chunks,
+    _api_date,  # For the dates the API expects
+    _as_list,  # For filter values as lists
+    _bounds,  # For the inclusive date bounds
+    _filter,  # For checking a filter value
+    _member_states,  # For normalising member-state codes
+    _year_chunks,  # For splitting a range into year chunks
 )
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt
-    from collections.abc import Iterable, Mapping, Sequence
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import (
+        Iterable,  # For the filter values type alias
+        Mapping,  # For the parameter mapping type hints
+        Sequence,  # For the query pair type hints
+    )
 
-    import polars as pl
-    import requests
-    from wrapkit.io import FrameFormat
+    import polars as pl  # For the polars return type hints
+    import requests  # For the response type hints
+    from wrapkit.io import FrameFormat  # For the file format type hint
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
 
     #: A period bound: a label (``2024``, ``2024-Q2``, ``2024-06``, a day) or a date.
     type Bound = str | int | dt.date | None
-    from pyagrifood.models import Dataset
+    from pyagrifood.models import Dataset  # For the dataset type hint
 
 
 # Package name, also the logger name.
@@ -165,7 +188,7 @@ _log = package_logger(_PACKAGE)
 
 def _error_text(resp: requests.Response) -> str:
     """
-    Extract a short message from an error answer.
+    This function extracts a short message from an error answer.
 
     The API answers errors with JSON: ``message`` (generic) and
     ``technicalErrorMessage`` (what was wrong), or for an unknown service
@@ -195,7 +218,7 @@ def _error_text(resp: requests.Response) -> str:
 
 def _is_no_data(status: int, body: object) -> bool:
     """
-    Tell the "nothing matched" 404 from other errors.
+    This function tells the "nothing matched" 404 from other errors.
 
     Args:
         status (int): The HTTP status.
@@ -212,7 +235,7 @@ def _is_no_data(status: int, body: object) -> bool:
 
 def _endpoint(path: str) -> str:
     """
-    Validate a service path and strip slashes and a leading ``api/``.
+    This function validates a service path and strips slashes and a leading ``api/``.
 
     Args:
         path (str): Such as ``"cereal/prices"`` or ``"/api/cereal/prices"``.
@@ -236,7 +259,7 @@ def _endpoint(path: str) -> str:
 # --------------------------------------------------------------------------- #
 class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one price shortcut per sector
     """
-    Client for the European Commission's Agri-food Data Portal API.
+    This class is the client for the European Commission's Agri-food Data Portal API.
 
     One instance lists the datasets, member states and code lists and pulls
     prices, production and weekly trade into typed DataFrames, fetching long
@@ -284,7 +307,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         session: requests.Session | None = None,
     ) -> None:
         """
-        Initialise the client; performs no network access.
+        This method initialises the client; performs no network access.
 
         Args:
             timeout (float): Per-request timeout in seconds.
@@ -316,7 +339,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
     @override
     def _repr_fields(self) -> dict[str, object]:
         """
-        Return what ``repr`` shows: ``AgrifoodClient(timeout=..., chunk_years=...)``.
+        This method returns what ``repr`` shows: ``AgrifoodClient(timeout=..., chunk_years=...)``.
 
         Returns:
             dict[str, object]: ``timeout`` (BaseClient's field), then
@@ -330,7 +353,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
         """
-        Turn an HTTP error into a short message; "No results found" passes.
+        This method turns an HTTP error into a short message; "No results found" passes.
 
         The "No results found" 404 is not an error: :meth:`_request` reads it
         as an empty answer.
@@ -360,7 +383,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         self, endpoint: str, params: Sequence[tuple[str, str]] = ()
     ) -> list[Any] | None:
         """
-        Perform one GET below :data:`BASE_URL` and return the decoded JSON list.
+        This method performs one GET below :data:`BASE_URL` and returns the decoded JSON list.
 
         Calls the API (retrying 429/502/503/504 answers and dropped
         connections) and turns an HTTP error into a short message. Nothing is
@@ -400,7 +423,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         self, endpoint: str, params: Mapping[str, object] | None = None
     ) -> pd.DataFrame:
         """
-        Read any service into a DataFrame.
+        This method reads any service into a DataFrame.
 
         For the services without a dedicated method: ``organic/prices``,
         ``oliveOil/production`` (``granularity`` is required),
@@ -435,7 +458,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
     @staticmethod
     def datasets(kind: str | None = None) -> pd.DataFrame:
         """
-        List the price and production datasets with their filters.
+        This method lists the price and production datasets with their filters.
 
         Args:
             kind (str | None): ``prices`` or ``production`` to list only that
@@ -467,7 +490,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
     @staticmethod
     def member_states() -> pd.DataFrame:
         """
-        List the member-state codes the API uses.
+        This method lists the member-state codes the API uses.
 
         Returns:
             pd.DataFrame: ``code`` and ``name``; Greece is ``EL`` (``GR`` is
@@ -479,7 +502,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
     def codes(self, dataset: str, name: str | None = None) -> pd.DataFrame:
         """
-        List the values a dataset's filter accepts, from the portal's code lists.
+        This method lists the values a dataset's filter accepts, from the portal's code lists.
 
         ``codes("cereals", "product_codes")`` lists the cereal products and
         their codes; ``codes("beef", "categories")`` the beef categories. Use
@@ -521,7 +544,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         spec: Dataset, member_states: Values, filters: Mapping[str, Values]
     ) -> list[tuple[str, str]]:
         """
-        Translate member states and filters into API parameters.
+        This method translates member states and filters into API parameters.
 
         Args:
             spec (Dataset): The dataset.
@@ -561,7 +584,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         bounds: tuple[pd.Timestamp, pd.Timestamp] | None,
     ) -> list[dict[str, Any]]:
         """
-        Fetch a dataset's rows, chunking a date range by calendar years.
+        This method fetches a dataset's rows, chunking a date range by calendar years.
 
         Each chunk asks for a month more than it covers, so a period that
         straddles the boundary is returned, and keeps only the rows that begin
@@ -605,7 +628,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         filters: Mapping[str, Values],
     ) -> pd.DataFrame:
         """
-        Fetch a price or production series into a typed frame.
+        This method fetches a price or production series into a typed frame.
 
         Args:
             spec (Dataset): The dataset.
@@ -672,7 +695,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         **filters: Values,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch a price series: any price dataset of :data:`DATASETS`.
+        This method fetches a price series: any price dataset of :data:`DATASETS`.
 
         ``start`` and ``end`` bound the observation periods, both inclusive:
         a weekly price is returned when its whole week lies inside, so
@@ -752,7 +775,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         **filters: Values,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch production volumes for a sector.
+        This method fetches production volumes for a sector.
 
         ``cereals`` and ``oilseeds`` give annual gross production (1000 t),
         area (1000 ha) and yield (t/ha) by crop; ``beef``, ``pigmeat``,
@@ -815,7 +838,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         **filters: Values,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch weekly extra-EU trade from customs (TAXUD) data.
+        This method fetches weekly extra-EU trade from customs (TAXUD) data.
 
         One row per marketing year, week, member state, partner and CN8/TARIC
         code, with ``euro_value`` (EUR), ``kg``, ``kg_equivalent`` and
@@ -873,7 +896,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool,
     ) -> pd.DataFrame:
         """
-        Run :meth:`prices` for a shortcut, leaving out the filters not given.
+        This method runs :meth:`prices` for a shortcut, leaving out the filters not given.
 
         Args:
             dataset (str): The price dataset.
@@ -903,7 +926,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly cereal prices (EUR/t) by product, market and stage.
+        This method fetches weekly cereal prices (EUR/t) by product, market and stage.
 
         Filters take codes (``codes("cereals", "product_codes")``):
         ``BLTPAN`` breadmaking common wheat, ``ORGFOUR`` feed barley,
@@ -943,7 +966,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly rice prices (EUR/t) by stage, type and variety.
+        This method fetches weekly rice prices (EUR/t) by stage, type and variety.
 
         Args:
             start (Bound): First period or day.
@@ -973,7 +996,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly oilseed, meal and oil prices (EUR/t).
+        This method fetches weekly oilseed, meal and oil prices (EUR/t).
 
         The ``unit`` says "national currency/ton", but the values are in
         euros, as everywhere on the portal.
@@ -1011,7 +1034,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly beef carcass prices (EUR/100 kg) by category and grade.
+        This method fetches weekly beef carcass prices (EUR/100 kg) by category and grade.
 
         Args:
             start (Bound): First period or day.
@@ -1037,7 +1060,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly pig carcass prices (EUR/100 kg) and piglet prices.
+        This method fetches weekly pig carcass prices (EUR/100 kg) and piglet prices.
 
         Args:
             start (Bound): First period or day.
@@ -1064,7 +1087,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly poultry prices (EUR/100 kg).
+        This method fetches weekly poultry prices (EUR/100 kg).
 
         Without ``price_types`` the API returns selling prices only.
 
@@ -1094,7 +1117,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly egg prices (EUR/100 kg) by farming method.
+        This method fetches weekly egg prices (EUR/100 kg) by farming method.
 
         Args:
             start (Bound): First period or day.
@@ -1119,7 +1142,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly heavy and light lamb carcass prices (EUR/100 kg).
+        This method fetches weekly heavy and light lamb carcass prices (EUR/100 kg).
 
         Args:
             start (Bound): First period or day.
@@ -1146,7 +1169,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly dairy product prices (EUR/100 kg).
+        This method fetches weekly dairy product prices (EUR/100 kg).
 
         Args:
             start (Bound): First period or day.
@@ -1172,7 +1195,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch monthly raw milk prices paid to producers (EUR/100 kg).
+        This method fetches monthly raw milk prices paid to producers (EUR/100 kg).
 
         Args:
             start (Bound): First period or day.
@@ -1199,7 +1222,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch fruit and vegetable prices along the supply chain.
+        This method fetches fruit and vegetable prices along the supply chain.
 
         Rows name the variety (which includes the product, as in
         ``Tomatoes - Cherry/Special``), the stage (``Farmgate price``,
@@ -1237,7 +1260,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly olive oil prices (EUR/100 kg) by category and market.
+        This method fetches weekly olive oil prices (EUR/100 kg) by category and market.
 
         Args:
             start (Bound): First period or day.
@@ -1267,7 +1290,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch weekly wine prices (EUR/hl) by description.
+        This method fetches weekly wine prices (EUR/hl) by description.
 
         Args:
             start (Bound): First period or day.
@@ -1293,7 +1316,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch monthly white sugar prices (EUR/t) by region and contract type.
+        This method fetches monthly white sugar prices (EUR/t) by region and contract type.
 
         The service has no date filter: the whole history (or the chosen
         marketing years) is fetched and cut by ``date``, the calendar month.
@@ -1320,7 +1343,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch monthly EU average fertiliser prices (EUR/t).
+        This method fetches monthly EU average fertiliser prices (EUR/t).
 
         Args:
             start (Bound): First period.
@@ -1340,7 +1363,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
     # ------------------------------------------------------------------ #
     def _fetch(self, dataset: str, kwargs: Mapping[str, Any]) -> pd.DataFrame:
         """
-        Run :meth:`prices` or :meth:`production` for a pandas result.
+        This method runs :meth:`prices` or :meth:`production` for a pandas result.
 
         Args:
             dataset (str): A key of :data:`DATASETS`.
@@ -1364,7 +1387,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         kwargs: Mapping[str, Any],
     ) -> Path:
         """
-        Fetch a dataset and write the result.
+        This method fetches a dataset and writes the result.
 
         Args:
             path (str | Path): Destination.
@@ -1382,7 +1405,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
     def to_csv(self, path: str | Path, dataset: str, **kwargs: Any) -> Path:
         """
-        Fetch a dataset and write a CSV.
+        This method fetches a dataset and writes a CSV.
 
         Args:
             path (str | Path): Destination ``.csv`` path.
@@ -1396,7 +1419,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
     def to_excel(self, path: str | Path, dataset: str, **kwargs: Any) -> Path:
         """
-        Fetch a dataset and write an Excel workbook (sheet ``data``).
+        This method fetches a dataset and writes an Excel workbook (sheet ``data``).
 
         Args:
             path (str | Path): Destination ``.xlsx`` path.
@@ -1410,7 +1433,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
     def to_parquet(self, path: str | Path, dataset: str, **kwargs: Any) -> Path:
         """
-        Fetch a dataset and write a Parquet file.
+        This method fetches a dataset and writes a Parquet file.
 
         Args:
             path (str | Path): Destination ``.parquet`` path.
@@ -1424,7 +1447,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
     def to_json(self, path: str | Path, dataset: str, **kwargs: Any) -> Path:
         """
-        Fetch a dataset and write JSON records (ISO dates).
+        This method fetches a dataset and writes JSON records (ISO dates).
 
         Args:
             path (str | Path): Destination ``.json`` path.
@@ -1448,7 +1471,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Fetch only the tidy rows missing from an already-extracted set.
+        This method fetches only the tidy rows missing from an already-extracted set.
 
         The file-free building block behind :meth:`update_csv`: it fetches the
         tidy shape and returns the rows whose key (``date`` plus the
@@ -1486,7 +1509,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Incrementally update a tidy CSV with new and revised rows.
+        This method incrementally updates a tidy CSV with new and revised rows.
 
         The CSV always holds the tidy shape. On the first run the full extract
         from ``start`` is written. Later runs re-fetch only from

@@ -1,30 +1,30 @@
-"""Tests for :mod:`pyagrifood.cli`: the Fire commands, errors and logging."""
+"""This module tests :mod:`pyagrifood.cli`: the Fire commands, errors and logging."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import sys
-from pathlib import Path
-from typing import Any
+import sys  # For patching the command-line arguments
+from pathlib import Path  # For the tmp_path type hints
+from typing import Any  # For the CLI class type hint
 
-import fire
-import pandas as pd
-import pytest
+import fire  # For running commands through Fire
+import pandas as pd  # For reading back the updated CSV
+import pytest  # For fixtures and monkeypatching
 
-from fakes import FakeAgrifood
-from pyagrifood import AgrifoodClient
-from pyagrifood import cli as cli_module
+from fakes import FakeAgrifood  # For the fake Agri-food service
+from pyagrifood import AgrifoodClient  # For the client type hint
+from pyagrifood import cli as cli_module  # For the CLI facade and helpers
 
 
 @pytest.fixture
 def cli(client: AgrifoodClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
-    """The CLI class, building the fake-backed client, run from ``tmp_path``."""
+    """This function returns the CLI class, building the fake-backed client, run from ``tmp_path``."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("pyagrifood.client.AgrifoodClient", lambda: client)
     return cli_module._Cli
 
 
 def test_cli_reference(cli: Any, fake: FakeAgrifood, tmp_path: Path) -> None:
-    """Listing commands print tables or write files."""
+    """This function checks that listing commands print tables or write files."""
     text = fire.Fire(cli, command=["datasets"])
     assert "cereal/prices" in text
     assert "code_lists" not in text
@@ -43,7 +43,7 @@ def test_cli_reference(cli: Any, fake: FakeAgrifood, tmp_path: Path) -> None:
 
 
 def test_cli_prices(cli: Any, fake: FakeAgrifood, tmp_path: Path) -> None:
-    """Prices with dataset filters as flags."""
+    """This function checks that prices take dataset filters as flags."""
     text = fire.Fire(
         cli,
         command=[
@@ -89,7 +89,7 @@ def test_cli_prices(cli: Any, fake: FakeAgrifood, tmp_path: Path) -> None:
 
 
 def test_cli_production_trade_query(cli: Any, fake: FakeAgrifood) -> None:
-    """Production, trade and query commands."""
+    """This function checks that the production, trade and query commands work."""
     text = fire.Fire(
         cli,
         command=[
@@ -140,7 +140,7 @@ def test_cli_production_trade_query(cli: Any, fake: FakeAgrifood) -> None:
 
 
 def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:
-    """update-csv creates the file in outputs/, then reports the delta."""
+    """This function checks that update-csv creates the file in outputs/, then reports the delta."""
     status = fire.Fire(
         cli,
         command=[
@@ -175,7 +175,7 @@ def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:
 
 
 def test_cli_update_csv_header_only(cli: Any, fake: FakeAgrifood) -> None:
-    """--start still applies while the stored file holds only its header."""
+    """This function checks that --start still applies while the stored file holds only its header."""
     target = Path("outputs") / "nl.csv"
     target.parent.mkdir()
     target.write_text("date,member_state_code,product,value,unit\n", "utf-8")
@@ -189,7 +189,7 @@ def test_cli_update_csv_header_only(cli: Any, fake: FakeAgrifood) -> None:
 
 
 def test_split_and_filters() -> None:
-    """Multi-value arguments split on ; or , and flags lose their hyphens."""
+    """This function checks that multi-value arguments split on ; or , and flags lose their hyphens."""
     assert cli_module._split(None) is None
     assert cli_module._split("a; b,,c") == ["a", "b", "c"]
     assert cli_module._split(("ES", "FR")) == ["ES", "FR"]
@@ -203,7 +203,7 @@ def test_split_and_filters() -> None:
 def test_main_turns_errors_into_exit_code(
     cli: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Expected errors print one line and exit 1."""
+    """This function checks that expected errors print one line and exit 1."""
     monkeypatch.setattr(sys, "argv", ["pyagrifood-client", "prices", "nosuch"])
     with pytest.raises(SystemExit) as excinfo:
         cli_module.main()
@@ -214,7 +214,7 @@ def test_main_turns_errors_into_exit_code(
 def test_main_runs_and_logs_to_file(
     cli: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """main() runs a command and writes the log file."""
+    """This function checks that main() runs a command and writes the log file."""
     monkeypatch.setattr(
         sys,
         "argv",

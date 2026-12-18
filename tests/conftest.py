@@ -1,23 +1,23 @@
-"""Shared pytest fixtures."""
+"""This module provides shared pytest fixtures."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
-from typing import TYPE_CHECKING
+import logging  # For resetting the package logger
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pytest
+import pytest  # For the fixtures
 
-from fakes import FakeAgrifood
-from pyagrifood import AgrifoodClient, cli
+from fakes import FakeAgrifood  # For the fake Agri-food service
+from pyagrifood import AgrifoodClient, cli  # For the client fixture and CLI log flag
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator  # For the generator fixture's type hint
 
 
 @pytest.fixture(autouse=True)
 def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """
-    Record wrapkit's sleeps instead of sleeping, with a fresh throttle budget.
+    This function records wrapkit's sleeps instead of sleeping, with a fresh throttle budget.
 
     Every client shares one throttle budget per process (one request per
     second), so without this the suite would wait a second per request and
@@ -38,7 +38,7 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 @pytest.fixture(autouse=True)
 def _close_cli_log_handlers() -> Iterator[None]:
-    """Remove the handlers a CLI run attached, so no log file stays open."""
+    """This function removes the handlers a CLI run attached, so no log file stays open."""
     yield
     logger = logging.getLogger("pyagrifood")
     for handler in list(logger.handlers):
@@ -50,13 +50,13 @@ def _close_cli_log_handlers() -> Iterator[None]:
 
 @pytest.fixture
 def fake() -> FakeAgrifood:
-    """The fake service behind the ``client`` fixture."""
+    """This function returns the fake service behind the ``client`` fixture."""
     return FakeAgrifood()
 
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, fake: FakeAgrifood) -> AgrifoodClient:
-    """A client answered by the fake service."""
+    """This function returns a client answered by the fake service."""
     monkeypatch.setattr(
         AgrifoodClient,
         "_request",

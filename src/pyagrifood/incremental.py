@@ -1,23 +1,23 @@
 """
-Incremental updates: the last stored date and the new rows for ``update_csv``.
+This module handles incremental updates: the last stored date and the new rows for ``update_csv``.
 
 Pure helpers, no HTTP.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from collections.abc import Iterable  # Tells one filter value from several.
-from typing import TYPE_CHECKING, Any
+from collections.abc import Iterable  # For telling one filter value from several
+from typing import TYPE_CHECKING, Any  # For type-only imports and record values
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For reading the stored CSV's dates
 
-from pyagrifood.query import _API_DATE
+from pyagrifood.query import _API_DATE  # For the API date format
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt
-    from collections.abc import Mapping
-    from pathlib import Path
+    import datetime as dt  # For the date bound type alias
+    from collections.abc import Mapping  # For the record type hint
+    from pathlib import Path  # For the CSV path type hint
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 def _last_stored_date(path: Path) -> pd.Timestamp | None:
     """
-    Read the last ``date`` stored in a tidy CSV.
+    This function reads the last ``date`` stored in a tidy CSV.
 
     Args:
         path (Path): The CSV.
@@ -47,7 +47,7 @@ def _last_stored_date(path: Path) -> pd.Timestamp | None:
 
 def _values(value: object) -> Values:
     """
-    Narrow an arbitrary filter value to :data:`Values` for the type checkers.
+    This function narrows an arbitrary filter value to :data:`Values` for the type checkers.
 
     Text and numbers pass as one value, other iterables as several, and
     anything else (``None`` included) as nothing.
@@ -67,7 +67,7 @@ def _values(value: object) -> Values:
 
 def _begins_after(row: Mapping[str, Any], last: pd.Timestamp) -> bool:
     """
-    Tell whether a row's period begins after a chunk's last day.
+    This function tells whether a row's period begins after a chunk's last day.
 
     Args:
         row (Mapping[str, Any]): A raw record.

@@ -1,21 +1,21 @@
-"""Tests for :mod:`pyagrifood.incremental`: ``update_csv`` and ``new_observations``."""
+"""This module tests :mod:`pyagrifood.incremental`: ``update_csv`` and ``new_observations``."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pathlib import Path
-from typing import Any
+from pathlib import Path  # For the tmp_path type hints
+from typing import Any  # For the keyword arguments passed through
 
-import pandas as pd
-import pytest
+import pandas as pd  # For freezing today and reading the CSV
+import pytest  # For monkeypatching and expected errors
 
-from fakes import FakeAgrifood, load
-from pyagrifood import AgrifoodClient
+from fakes import FakeAgrifood, load  # For the fake service and fixture rows
+from pyagrifood import AgrifoodClient  # For the client type hints
 
 
 def test_new_observations(
     client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
 ) -> None:
-    """Rows missing from (or revised since) an extract."""
+    """This function checks that the rows missing from (or revised since) an extract are returned."""
     args: dict[str, Any] = {"start": "2025-09", "member_states": "NL"}
     first = client.new_observations(tmp_path / "none.csv", "dairy", **args)
     assert len(first) == 3
@@ -34,7 +34,7 @@ def test_update_csv_cycle(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """First run, an up-to-date run and a revision."""
+    """This function checks that a first run, an up-to-date run and a revision update the CSV."""
     monkeypatch.setattr(
         pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-09-30"))
     )
@@ -66,7 +66,7 @@ def test_update_csv_cycle(
 
 
 def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
-    """Production series update the same way."""
+    """This function checks that production series update the same way."""
     path = tmp_path / "barley.csv"
     created = client.update_csv(
         path, "cereals_production", start="2024", member_states="FR"
@@ -81,7 +81,7 @@ def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
 def test_update_csv_annual_lookback(
     client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
 ) -> None:
-    """The look-back year's annual rows, fetched anyway, are compared too."""
+    """This function checks that the look-back year's annual rows, fetched anyway, are compared too."""
     barley = load("cereal_production")[0]
     fake.tables["cereal/production"] = [{**barley, "year": 2023}, barley]
     path = tmp_path / "barley.csv"

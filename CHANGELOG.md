@@ -72,6 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   (validate-pyproject), that `uv.lock` is current (uv-lock) and the GitHub
   workflows (zizmor, actionlint, check-github-workflows).
 - An `.editorconfig` and a pull-request template are added.
+- Every import carries a comment on what the module uses it for, and every
+  docstring summary starts with "This module", "This class", "This method" or
+  "This function".
 
 ### Removed
 

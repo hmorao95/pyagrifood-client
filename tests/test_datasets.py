@@ -1,14 +1,14 @@
-"""Tests for :mod:`pyagrifood.datasets`: the dataset registry and its lookup."""
+"""This module tests :mod:`pyagrifood.datasets`: the dataset registry and its lookup."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pytest
+import pytest  # For the expected errors
 
-from pyagrifood import DATASETS, datasets
+from pyagrifood import DATASETS, datasets  # For the registry and its lookup
 
 
 def test_dataset_lookup() -> None:
-    """Keys ignore case and hyphens; production keys may drop their suffix."""
+    """This function checks that keys ignore case and hyphens; production keys may drop their suffix."""
     assert datasets._dataset("Cereals").key == "cereals"
     assert datasets._dataset("raw-milk", "prices").key == "raw_milk"
     assert datasets._dataset("cereals", "production").key == "cereals_production"
@@ -23,7 +23,7 @@ def test_dataset_lookup() -> None:
 
 
 def test_registry_is_consistent() -> None:
-    """Every code list belongs to a filter; filters and measures are unique."""
+    """This function checks that every code list belongs to a filter; filters and measures are unique."""
     for spec in DATASETS.values():
         assert set(spec.code_lists) <= set(spec.params), spec.key
         assert len(set(spec.params.values())) == len(spec.filters), spec.key
