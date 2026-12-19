@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). Every answer the client
+  receives is now recorded with its time and hashes, and the client can record
+  and replay snapshots; files written through `wrapkit.io.write_frame` are now
+  the same bytes on every run and OS (CSV with `\n` line endings).
 - Require wrapkit 0.9 (`wrapkit>=0.9,<0.10`).
 - Require wrapkit 0.8 (`wrapkit>=0.8,<0.9`).
 - `AgrifoodClient` is built on wrapkit's `BaseClient` (`wrapkit.client`),
