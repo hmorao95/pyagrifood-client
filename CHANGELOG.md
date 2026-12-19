@@ -79,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Every import carries a comment on what the module uses it for, and every
   docstring summary starts with "This module", "This class", "This method" or
   "This function".
+- CI also runs the tests on Python 3.13 (a `test` job on 3.12 and 3.13), so
+  every Python version the classifiers claim is tested.
 
 ### Removed
 
