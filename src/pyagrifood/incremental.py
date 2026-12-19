@@ -45,6 +45,22 @@ def _last_stored_date(path: Path) -> pd.Timestamp | None:
     return pd.to_datetime(dates, format="ISO8601").max().normalize()
 
 
+def _holds_no_rows(path: Path) -> bool:
+    """
+    This function tells whether a stored CSV exists but holds no rows (only its header).
+
+    Args:
+        path (Path): The CSV.
+
+    Returns:
+        bool: ``True`` for a non-empty file without rows; ``False`` for a
+        missing or zero-byte file and for one with rows.
+    """
+    if not path.exists() or not path.stat().st_size:
+        return False
+    return pd.read_csv(path, nrows=1, dtype=str).empty
+
+
 def _values(value: object) -> Values:
     """
     This function narrows an arbitrary filter value to :data:`Values` for the type checkers.

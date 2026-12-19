@@ -7,6 +7,7 @@ from typing import Any  # For the keyword arguments passed through
 
 import pandas as pd  # For freezing today and reading the CSV
 import pytest  # For monkeypatching and expected errors
+from wrapkit.incremental import SchemaChangeError  # For the column-change error
 
 from fakes import FakeAgrifood, load  # For the fake service and fixture rows
 from pyagrifood import AgrifoodClient  # For the client type hints
@@ -97,3 +98,17 @@ def test_update_csv_annual_lookback(
     stored = pd.read_csv(path)
     gross = stored[stored["measure"] == "gross_production"]
     assert gross["value"].tolist() == [9000.0, 9800.0]
+
+
+def test_update_csv_refuses_other_columns(
+    client: AgrifoodClient, tmp_path: Path
+) -> None:
+    """This function checks that a stored file with other columns raises and is left as it is."""
+    path = tmp_path / "barley.csv"
+    client.update_csv(path, "cereals_production", start="2024", member_states="FR")
+    stored = pd.read_csv(path, dtype=str).drop(columns="unit")
+    stored.to_csv(path, index=False)
+    written = path.read_bytes()
+    with pytest.raises(SchemaChangeError, match="lack"):
+        client.update_csv(path, "cereals_production", member_states="FR")
+    assert path.read_bytes() == written

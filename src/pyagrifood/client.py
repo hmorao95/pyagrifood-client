@@ -82,7 +82,7 @@ from wrapkit.http import RateLimit, RetryPolicy  # For the request limit and ret
 from wrapkit.incremental import (
     read_existing,  # For reading an earlier extract
     select_new,  # For finding new and revised rows
-    upsert,  # For merging fresh rows into the CSV
+    update_frame,  # For the shared CSV update
 )
 from wrapkit.io import write_frame  # For writing frames to files
 from wrapkit.log import package_logger  # For the package logger
@@ -104,6 +104,7 @@ from pyagrifood.frames import (
 )
 from pyagrifood.incremental import (
     _begins_after,  # For dropping rows a later chunk fetches
+    _holds_no_rows,  # For telling a header-only CSV
     _last_stored_date,  # For the last date in a stored CSV
     _values,  # For narrowing filter values
 )
@@ -1517,7 +1518,10 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         recent prices; a series the API serves by year re-fetches from
         1 January of that day's year), then upsert on ``date`` and the
         dataset's dimensions: new rows are appended and changed values
-        overwrite stale ones; stored history is kept.
+        overwrite stale ones; stored history is kept. The update is wrapkit's
+        ``update_frame``: rows are sorted by the dimensions, then ``date``,
+        the file has the same bytes on every run, and a stored file with
+        other columns raises ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path (str | Path): CSV to create or update in place.
@@ -1550,22 +1554,28 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             msg = f"{path} does not exist yet: give a start date for the first run."
             raise ValueError(msg)
         fresh = self._fetch(spec.key, options)
-        prior = read_existing(path, fresh, ["value"])
-        if prior.empty:
-            write_frame(fresh, path, "csv")
-            _log.info("Created %s with %d rows", path, len(fresh))
-            return fresh
-        delta = select_new(fresh, prior, keys, ["value", "unit"])
-        if delta.empty:
-            _log.info("%s is already up to date", path)
-            return delta
+        if _holds_no_rows(path):
+            # A header-only file is a first run, whatever columns it names:
+            # empty it so the update writes the whole extract over it.
+            path.write_bytes(b"")
         # The tidy shape sorts by its dimensions first, then by date.
-        combined = upsert(prior, fresh, keys, [*spec.dims, "date"])
-        write_frame(combined, path, "csv")
-        _log.info(
-            "Upserted %d new/revised rows into %s (%d rows total)",
-            len(delta),
+        result = update_frame(
             path,
-            len(combined),
+            fresh,
+            keys,
+            [*spec.dims, "date"],
+            value_cols=["value", "unit"],
+            number_cols=["value"],
         )
-        return delta
+        if result.created:
+            _log.info("Created %s with %d rows", path, result.rows)
+        elif not result.written:
+            _log.info("%s is already up to date", path)
+        else:
+            _log.info(
+                "Upserted %d new/revised rows into %s (%d rows total)",
+                len(result.changes),
+                path,
+                result.rows,
+            )
+        return result.changes
