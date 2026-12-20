@@ -104,7 +104,6 @@ from pyagrifood.frames import (
 )
 from pyagrifood.incremental import (
     _begins_after,  # For dropping rows a later chunk fetches
-    _holds_no_rows,  # For telling a header-only CSV
     _last_stored_date,  # For the last date in a stored CSV
     _values,  # For narrowing filter values
 )
@@ -1554,10 +1553,6 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             msg = f"{path} does not exist yet: give a start date for the first run."
             raise ValueError(msg)
         fresh = self._fetch(spec.key, options)
-        if _holds_no_rows(path):
-            # A header-only file is a first run, whatever columns it names:
-            # empty it so the update writes the whole extract over it.
-            path.write_bytes(b"")
         # The tidy shape sorts by its dimensions first, then by date.
         result = update_frame(
             path,

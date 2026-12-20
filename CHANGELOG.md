@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Require wrapkit 0.11.2 (`wrapkit>=0.11.2,<0.12`), whose `update_frame`
+  checks the columns of a CSV that holds only a header. `update_csv` no
+  longer empties such a file first: one in the columns the update writes is
+  still a first run (so `--start` applies), but one in other columns now
+  raises `wrapkit.incremental.SchemaChangeError` and is left as it is, like a
+  stored file with rows, instead of being overwritten.
+
 ## [0.2.0] - 2026-12-20
 
 The first release on PyPI (`pip install pyagrifood-client`).
