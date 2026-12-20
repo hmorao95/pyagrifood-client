@@ -9,6 +9,7 @@ from typing import Any  # For the CLI class type hint
 import fire  # For running commands through Fire
 import pandas as pd  # For reading back the updated CSV
 import pytest  # For fixtures and monkeypatching
+from wrapkit.incremental import SchemaChangeError  # For the refused header-only file
 
 from fakes import FakeAgrifood  # For the fake Agri-food service
 from pyagrifood import AgrifoodClient  # For the client type hint
@@ -175,10 +176,18 @@ def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:
 
 
 def test_cli_update_csv_header_only(cli: Any, fake: FakeAgrifood) -> None:
-    """This function checks that --start still applies while the stored file holds only its header."""
+    """This function checks that --start still applies while the stored file holds only its header, and that its columns are checked."""
     target = Path("outputs") / "nl.csv"
     target.parent.mkdir()
-    target.write_text("date,member_state_code,product,value,unit\n", "utf-8")
+    other = "date,member_state_code,product,value,unit\n"
+    target.write_text(other, "utf-8")
+    with pytest.raises(SchemaChangeError, match="member_state_name"):
+        fire.Fire(cli, command=["update-csv", "nl.csv", "dairy", "--start", "2025-09"])
+    assert target.read_text("utf-8") == other
+    fake.calls.clear()
+    target.write_text(
+        "date,member_state_code,member_state_name,product,value,unit\n", "utf-8"
+    )
     status = fire.Fire(
         cli, command=["update-csv", "nl.csv", "dairy", "--start", "2025-09"]
     )
