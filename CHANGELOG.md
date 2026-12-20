@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+The first release on PyPI (`pip install pyagrifood-client`).
+
 ### Added
 
 - A "Data and terms" section in the README (replacing "Data source &
@@ -17,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- The first release on PyPI. Publishing a GitHub release now builds the
+  package and uploads it to PyPI as `pyagrifood-client` (Trusted Publishing,
+  from the release tag only, after checking that the tag and the package
+  versions agree); there is no manual trigger. The docs are published to
+  <https://hmorao95.github.io/pyagrifood-client/> from `main`, instead of only
+  being built in CI. CI spell-checks `docs/` too. The README installs with
+  `pip install pyagrifood-client`, shows the clone-and-`uv sync` steps for
+  working on the code, gains a Documentation section, the GitHub release and
+  Downloads badges and a note that the project is independent of the
+  European Commission.
 - The test fixtures are now synthetic: every price, quantity, area, yield,
   weight and trade value from the portal's answers, and the error answers'
   time stamps, were replaced with made-up values from a seeded generator
@@ -78,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   (`wrapkit>=0.4,<0.5`).
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10
   reached end of life in October 2026); 3.10 and 3.11 users keep the last
-  release that supports them. CI runs on 3.12.
+  release that supports them.
 - Lock refreshed; soupsieve 4.x (security fixes).
 - The request limit is now stated and enforced: `RATE_LIMIT`, one request
   per second, since the portal has a rate limiting policy but publishes no
@@ -260,7 +274,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Network-mocked test suite with fixtures trimmed from live answers, one
   opt-in live test, Sphinx docs.
 
-[Unreleased]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/hmorao95/pyagrifood-client/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.1...v0.1.2
