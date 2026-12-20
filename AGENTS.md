@@ -41,8 +41,8 @@ Layout:
   file per service path (`cereal/prices` -> `cereal_prices.json`), with
   made-up values written by `tests/fixtures/make_synthetic.py`; keep any new
   fixture synthetic (see below).
-- `docs/`: Sphinx site (the Docs workflow builds it; Pages deploys only once
-  the repo is public).
+- `docs/`: Sphinx site (the Docs workflow builds it; the site deploys to
+  GitHub Pages, https://hmorao95.github.io/pyagrifood-client/, from `main`).
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
@@ -87,7 +87,7 @@ CI runs exactly these; run them locally first:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run codespell src tests README.md CHANGELOG.md
+uv run codespell src tests docs README.md CHANGELOG.md
 uv run deptry src
 uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
 uv run mypy                                             # strict
@@ -97,8 +97,10 @@ uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
 `uv run pytest` also enforces test coverage >= 95% (`fail_under` in
-`[tool.coverage.report]`). CI runs the checks and the docs build on Python
-3.12, the supported floor.
+`[tool.coverage.report]`). CI runs the checks on Python 3.12, the supported
+floor, and the tests on 3.12 and 3.13. The docs build (warnings are errors)
+runs in `.github/workflows/docs.yml`; the site deploys to GitHub Pages
+(https://hmorao95.github.io/pyagrifood-client/) from `main`.
 
 `uv run pytest -m live` runs one smoke test against the real API; CI does not.
 
@@ -115,7 +117,7 @@ Update them with `uvx pre-commit autoupdate --freeze`, then set ruff and
 codespell back to the versions in `uv.lock` if it moved them past those.
 
 `.python-version` pins the local environment to Python 3.12, the supported
-floor; CI sets `UV_PYTHON` to the same version for the job.
+floor; CI's quality job sets `UV_PYTHON` to the same version.
 
 ## The API, as found
 
@@ -233,8 +235,8 @@ fixtures in `tests/fixtures/` are synthetic and hold no portal data, as
   `__version__` in `src/pyagrifood/__init__.py`, the README citation and
   `uv.lock` (`uv lock`); commit, push, wait for CI; then
   `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is published to PyPI as `pyagrifood-client`: publishing a GitHub release
-  runs `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI
-  Trusted Publishing, no token; environment `pypi`), which first checks that
-  the tag, `pyproject.toml`, `CITATION.cff` and `__version__` agree. It can also be
-  run by hand (`workflow_dispatch`).
+- A published GitHub release publishes to PyPI as `pyagrifood-client`:
+  `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI Trusted
+  Publishing, no token) runs on `release: published`, from the release tag, and
+  first checks that the tag, `pyproject`, `CITATION` and `__version__` versions
+  agree. It needs the `pypi` environment and the PyPI trusted publisher.
