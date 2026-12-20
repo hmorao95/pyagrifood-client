@@ -1,0 +1,22 @@
+[
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "year": 2025,
+  "month": "January",
+  "category": "Bull",
+  "tonnes": 4.89,
+  "heads": 61.54,
+  "kgPerHead": 79.46
+ },
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "year": 2025,
+  "month": "January",
+  "category": "Bullock",
+  "tonnes": 19.59,
+  "heads": 51.18,
+  "kgPerHead": 382.77
+ }
+]

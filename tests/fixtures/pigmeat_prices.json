@@ -1,0 +1,42 @@
+[
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€172.66",
+  "unit": "100 KG",
+  "weekNumber": 37,
+  "pigClass": "R"
+ },
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€154.43",
+  "unit": "100 KG",
+  "weekNumber": 37,
+  "pigClass": "S"
+ },
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€188.79",
+  "unit": "100 KG",
+  "weekNumber": 37,
+  "pigClass": "E"
+ },
+ {
+  "memberStateCode": "SE",
+  "memberStateName": "Sweden",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€108.85",
+  "unit": "P",
+  "weekNumber": 37,
+  "pigClass": "Piglet"
+ }
+]

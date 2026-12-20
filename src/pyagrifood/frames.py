@@ -59,8 +59,8 @@ def _to_number(value: object) -> float:
     """
     This function parses a price as the API writes it.
 
-    Accepts numbers and text such as ``"€673.74"``, ``"€266,86"``,
-    ``"€,00"`` or ``"528.9824"``: currency signs and spaces are dropped, a
+    Accepts numbers and text such as ``"€680.03"``, ``"€137,79"``,
+    ``"€,00"`` or ``"638.7976"``: currency signs and spaces are dropped, a
     single comma is a decimal comma, and with both separators the last one is
     the decimal mark.
 

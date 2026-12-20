@@ -1,0 +1,22 @@
+[
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "30/06/2025",
+  "endDate": "06/07/2025",
+  "price": "€53.29",
+  "unit": "Euro / HL.",
+  "weekNumber": 49,
+  "description": "Albacete vino blanco sin DOP/IGP"
+ },
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "30/06/2025",
+  "endDate": "06/07/2025",
+  "price": "€31.70",
+  "unit": "Euro / HL.",
+  "weekNumber": 49,
+  "description": "Albacete vino tinto sin DOP/IGP"
+ }
+]

@@ -1,0 +1,32 @@
+[
+ {
+  "sugarRegion": "EU Average",
+  "price": "638.7976",
+  "unit": "Tonne",
+  "ym": "2025/09",
+  "marketingYear": "2024/2025",
+  "marketingYearMonth": "Sep",
+  "weight": 166062.4,
+  "contractType": "Monthly data"
+ },
+ {
+  "sugarRegion": "Region 1",
+  "price": "496.359",
+  "unit": "Tonne",
+  "ym": "2025/09",
+  "marketingYear": "2024/2025",
+  "marketingYearMonth": "Sep",
+  "weight": 350598.41,
+  "contractType": "Monthly data"
+ },
+ {
+  "sugarRegion": "Region 1",
+  "price": "606.4836",
+  "unit": "Tonne",
+  "ym": "2025/09",
+  "marketingYear": "2024/2025",
+  "marketingYearMonth": "Sep",
+  "weight": 640748.89,
+  "contractType": "Short term contracts"
+ }
+]

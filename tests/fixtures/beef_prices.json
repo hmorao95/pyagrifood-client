@@ -1,0 +1,35 @@
+[
+ {
+  "memberStateCode": "PT",
+  "memberStateName": "Portugal",
+  "beginDate": "15/09/2025",
+  "endDate": "21/09/2025",
+  "price": "€680.03",
+  "unit": "€/100Kg",
+  "weekNumber": 38,
+  "category": "Young cattle",
+  "productCode": "ZU3"
+ },
+ {
+  "memberStateCode": "PT",
+  "memberStateName": "Portugal",
+  "beginDate": "15/09/2025",
+  "endDate": "21/09/2025",
+  "price": "€666.78",
+  "unit": "€/100Kg",
+  "weekNumber": 38,
+  "category": "Cows",
+  "productCode": "DR4"
+ },
+ {
+  "memberStateCode": "PT",
+  "memberStateName": "Portugal",
+  "beginDate": "15/09/2025",
+  "endDate": "21/09/2025",
+  "price": "€725.21",
+  "unit": "€/100Kg",
+  "weekNumber": 38,
+  "category": "Young bulls",
+  "productCode": "AR3"
+ }
+]

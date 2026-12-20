@@ -1,0 +1,22 @@
+[
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€3.64",
+  "unit": "€/kg",
+  "weekNumber": 37,
+  "category": "Yearling Male Store Cattle"
+ },
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€439.25",
+  "unit": "€/head",
+  "weekNumber": 37,
+  "category": "Male Calves Dairy Type"
+ }
+]

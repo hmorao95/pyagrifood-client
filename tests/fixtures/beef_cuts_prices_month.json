@@ -1,0 +1,28 @@
+[
+ {
+  "memberStateCode": "DE",
+  "memberStateName": "Germany",
+  "beginDate": "01/01/2025",
+  "endDate": "31/01/2025",
+  "price": "€889.64",
+  "unit": "€/100Kg",
+  "year": 2025,
+  "category": "Minced meat",
+  "priceType": "Retail buying price",
+  "monthNumber": 1,
+  "month": "January"
+ },
+ {
+  "memberStateCode": "DE",
+  "memberStateName": "Germany",
+  "beginDate": "01/01/2025",
+  "endDate": "31/01/2025",
+  "price": "€835.37",
+  "unit": "€/100Kg",
+  "year": 2025,
+  "category": "Minced meat",
+  "priceType": "Selling price",
+  "monthNumber": 1,
+  "month": "January"
+ }
+]

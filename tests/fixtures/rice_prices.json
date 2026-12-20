@@ -1,0 +1,28 @@
+[
+ {
+  "memberStateCode": "BG",
+  "memberStateName": "Bulgaria",
+  "beginDate": "04/11/2024",
+  "endDate": "10/11/2024",
+  "price": "€783.61",
+  "unit": "Tonne",
+  "weekNumber": 10,
+  "marketingYear": "2024/2025",
+  "stage": "Milled non parboiled",
+  "type": "Japonica",
+  "variety": "Avg"
+ },
+ {
+  "memberStateCode": "BG",
+  "memberStateName": "Bulgaria",
+  "beginDate": "04/11/2024",
+  "endDate": "10/11/2024",
+  "price": "€881.16",
+  "unit": "Tonne",
+  "weekNumber": 10,
+  "marketingYear": "2024/2025",
+  "stage": "Paddy",
+  "type": "Japonica",
+  "variety": "Average"
+ }
+]

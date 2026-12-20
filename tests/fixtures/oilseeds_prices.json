@@ -1,0 +1,30 @@
+[
+ {
+  "memberStateCode": "FR",
+  "memberStateName": "France",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€473.70",
+  "unit": "national currency/ton",
+  "weekNumber": 11,
+  "product": "Rapeseed",
+  "productType": "N.A.",
+  "marketStage": "DELPROC",
+  "market": "Rouen",
+  "marketingYear": "2025/2026"
+ },
+ {
+  "memberStateCode": "FR",
+  "memberStateName": "France",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€463.59",
+  "unit": "national currency/ton",
+  "weekNumber": 11,
+  "product": "Rapeseed",
+  "productType": "N.A.",
+  "marketStage": "DELPROC",
+  "market": "Le Mériot",
+  "marketingYear": "2025/2026"
+ }
+]

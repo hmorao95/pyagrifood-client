@@ -33,7 +33,7 @@ behind one interface:
   slaughterings; dairy volumes) and **weekly extra-EU trade** from customs
   (TAXUD) data.
 - Turns `dd/mm/yyyy` dates into datetimes and price strings such as
-  `"€673.74"` or `"€266,86"` into floats; adds a `date` column (the start of
+  `"€680.03"` or `"€137,79"` into floats; adds a `date` column (the start of
   each period) to every series.
 - Takes `start`/`end` periods (`2024`, `2024-Q2`, `2024-06`, a day) for every
   series and fetches long ranges in calendar-year chunks, without losing the
@@ -239,7 +239,7 @@ the default frame keeps both rows, the tidy shape (and so `update_csv`) one.
 | As the API sends it | Here |
 |---|---|
 | `"beginDate": "08/09/2025"` | `begin_date` as a datetime |
-| `"price": "€673.74"`, `"€266,86"` (cereals), `"528.9824"` (sugar), `330.0` (fertiliser) | `price` as a float (`673.74`, `266.86`, ...) |
+| `"price": "€680.03"`, `"€137,79"` (cereals), `"638.7976"` (sugar), `672.0` (fertiliser) | `price` as a float (`680.03`, `137.79`, ...) |
 | `"price": null` (some `EU+UK` averages) | NaN; the tidy shape drops the row |
 | `"price": "€,00"` (some cereal quotes) | `0.0`, as published (it usually means no quote) |
 | `"month": "January"`, `"Jan"`, `5`; `"quarter": "Q1"`; `"ym": "2025/09"` | the row's `date` |
@@ -428,8 +428,7 @@ tests/
                        entry point.
   test_query.py        Tests for `pyagrifood.query`: date bounds and year
                        chunks.
-  fixtures/            Recorded or synthetic answers; NOTICE.md gives their
-                       source.
+  fixtures/            Synthetic answers; NOTICE.md says how they were made.
 docs/                  Sphinx site.
 ```
 
@@ -491,6 +490,6 @@ The portal's "Legal notice" link, in its page footer, points to that same
 Commission legal notice (checked 20 December 2026), so the terms above are
 the portal's own.
 
-The test fixtures are real portal answers; their source and changes are in
-`tests/fixtures/NOTICE.md`. This project is not
-affiliated with or endorsed by the European Commission.
+The files in `tests/fixtures/` are synthetic: made-up values in the shape of
+the portal's answers, with no portal data (see `tests/fixtures/NOTICE.md`).
+This project is not affiliated with or endorsed by the European Commission.

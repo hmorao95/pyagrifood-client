@@ -18,7 +18,7 @@ The API has habits this module smooths over:
     in September for rice, in August for wine). :data:`DATASETS` records
     each service's filters, which take one snake_case spelling here.
   * Dates are ``dd/mm/yyyy`` text, prices are text with a euro sign and a
-    decimal point (``"€673.74"``) or a decimal comma (``"€266,86"``), or a
+    decimal point (``"€680.03"``) or a decimal comma (``"€137,79"``), or a
     plain number; some prices are ``null``. They become datetimes and floats.
   * ``beginDate``/``endDate`` return only the rows whose whole period lies
     inside the range, so a week that straddles a chunk boundary would be

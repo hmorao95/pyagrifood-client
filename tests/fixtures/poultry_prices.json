@@ -1,0 +1,24 @@
+[
+ {
+  "memberStateCode": "PL",
+  "memberStateName": "Poland",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€206.35",
+  "unit": "national currency/100kg",
+  "weekNumber": 37,
+  "productName": "Legs",
+  "priceType": "Selling price"
+ },
+ {
+  "memberStateCode": "PL",
+  "memberStateName": "Poland",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€563.06",
+  "unit": "national currency/100kg",
+  "weekNumber": 37,
+  "productName": "Breast Fillet",
+  "priceType": "Selling price"
+ }
+]

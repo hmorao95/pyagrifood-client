@@ -37,8 +37,10 @@ Layout:
 - `tests/`: network-mocked pytest suite, one `test_<module>.py` per module,
   plus `test_live.py` (one test marked `live`). `fakes.py` holds the fake
   Agri-food service and HTTP stubs; `conftest.py` the shared fixtures.
-  `tests/fixtures/` holds small answers trimmed from the live API, one file
-  per service path (`cereal/prices` -> `cereal_prices.json`).
+  `tests/fixtures/` holds synthetic answers in the shape of the portal's, one
+  file per service path (`cereal/prices` -> `cereal_prices.json`), with
+  made-up values written by `tests/fixtures/make_synthetic.py`; keep any new
+  fixture synthetic (see below).
 - `docs/`: Sphinx site (the Docs workflow builds it; Pages deploys only once
   the repo is public).
 - `outputs/`: default destination for CLI extracts (contents gitignored).
@@ -135,8 +137,8 @@ floor; CI sets `UV_PYTHON` to the same version for the job.
   period lies inside the range, hence the month of overlap between year
   chunks (`_rows`). Some services publish the New Year week twice (week 53
   and week 1, same price); the tidy shape keeps one.
-- Prices are strings: `"€673.74"`, `"€266,86"` (cereals: decimal comma),
-  `"€,00"`, `"528.9824"` (sugar), or numbers (fertiliser), sometimes `null`.
+- Prices are strings: `"€680.03"`, `"€137,79"` (cereals: decimal comma),
+  `"€,00"`, `"638.7976"` (sugar), or numbers (fertiliser), sometimes `null`.
   Values are euros even where `unit` says "national currency".
 - `months` and `weeks` count in each service's own (marketing) year; some
   services take `years`, others `marketingYears` (`yyyy/yyyy`, pigmeat and
@@ -174,7 +176,10 @@ time.
   `fake.tables`, and applies the member-state, year and containment date
   filters) by monkeypatching `AgrifoodClient._request` (the `client`
   fixture), or pass a `FakeSession`.
-- New fixtures: trim live answers to a few rows; keep them small.
+- New fixtures: copy the shape of a live answer, cut to a few rows, add the
+  file's value fields to `RANGES` in `tests/fixtures/make_synthetic.py` and
+  run it (`uv run python tests/fixtures/make_synthetic.py`), so no portal
+  value is committed; then update the tests that check values.
 - CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`.
 - Add tests for every new behavior; keep coverage healthy.
 
@@ -185,8 +190,8 @@ author e-mail is the GitHub no-reply address), and keep the README "Data and
 terms" section true: the MIT License covers the code only, the European
 Commission's reuse terms and credit line are stated, and nothing that DG AGRI's
 terms forbid redistributing is committed or shipped in the package. The
-fixtures in `tests/fixtures/` are credited in `tests/fixtures/NOTICE.md`;
-update it when you add or replace one.
+fixtures in `tests/fixtures/` are synthetic and hold no portal data, as
+`tests/fixtures/NOTICE.md` says; update it when you add or replace one.
 
 ## Writing for human readers
 

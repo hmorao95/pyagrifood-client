@@ -1,0 +1,11 @@
+[
+ {
+  "memberStateCode": "FR",
+  "memberStateName": "France",
+  "year": 2024,
+  "crop": "Barley",
+  "grossProduction": 7104.0,
+  "area": 2176.8,
+  "yield": 3.26
+ }
+]

@@ -1,0 +1,26 @@
+[
+ {
+  "memberStateCode": "IT",
+  "memberStateName": "Italy",
+  "marketingYear": "2024/2025",
+  "product": "Alfalfa",
+  "productType": "Feed",
+  "marketStage": "IT - Bologna - DELFIRST",
+  "month": "July",
+  "beginDate": "01/07/2024",
+  "endDate": "31/07/2024",
+  "price": "€229.32"
+ },
+ {
+  "memberStateCode": "IT",
+  "memberStateName": "Italy",
+  "marketingYear": "2024/2025",
+  "product": "Alfalfa",
+  "productType": "Feed",
+  "marketStage": "IT - Milano - DELFIRST",
+  "month": "July",
+  "beginDate": "01/07/2024",
+  "endDate": "31/07/2024",
+  "price": "€304.76"
+ }
+]

@@ -1,0 +1,14 @@
+[
+ {
+  "stageName": "Cost, Insurance and Freight - Incoterm",
+  "stageCode": "CIF"
+ },
+ {
+  "stageName": "Deliver to first customer - silo or processing plant - on truck or other transport means",
+  "stageCode": "DELFIRST"
+ },
+ {
+  "stageName": "Delivered to a port silo, by train or truck or barge - grain exchange quotation",
+  "stageCode": "DELPORT-GEX"
+ }
+]

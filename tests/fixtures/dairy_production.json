@@ -1,0 +1,28 @@
+[
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "year": 2025,
+  "month": 5,
+  "category": "Acidified milk (yoghurts and other)",
+  "unit": "Thousand tonnes",
+  "production": 0.0,
+  "fatUnit": "% of product weight",
+  "fat": null,
+  "proteinUnit": "% of product weight",
+  "protein": null
+ },
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "year": 2025,
+  "month": 5,
+  "category": "Butter, incl. dehydrated butter and ghee, and other fats and oils derived from milk; dairy spreads",
+  "unit": "Thousand tonnes",
+  "production": 28.37,
+  "fatUnit": "% of product weight",
+  "fat": null,
+  "proteinUnit": "% of product weight",
+  "protein": null
+ }
+]

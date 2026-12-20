@@ -1,0 +1,40 @@
+[
+ {
+  "sector": "Cereals",
+  "marketingYear": "2025/2026",
+  "week": 10,
+  "memberStateCode": "PT",
+  "memberStateName": "Portugal",
+  "partnerCode": "GB",
+  "partner": "United Kingdom",
+  "product": "Barley",
+  "cn8ProductCode": "10039000",
+  "taric10ProductCode": "1003900000",
+  "procedure": 10,
+  "preference": 0,
+  "euroValue": 111.93,
+  "unitValue": 16.96,
+  "kg": 6.6,
+  "kgEquivalent": 6.6,
+  "coefficient": 1.0
+ },
+ {
+  "sector": "Cereals",
+  "marketingYear": "2025/2026",
+  "week": 10,
+  "memberStateCode": "PT",
+  "memberStateName": "Portugal",
+  "partnerCode": "ST",
+  "partner": "Sao Tome and Principe",
+  "product": "Barley",
+  "cn8ProductCode": "10039000",
+  "taric10ProductCode": "1003900000",
+  "procedure": 10,
+  "preference": 0,
+  "euroValue": 23.99,
+  "unitValue": 2.42,
+  "kg": 9.9,
+  "kgEquivalent": 9.9,
+  "coefficient": 1.0
+ }
+]

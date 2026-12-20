@@ -12,11 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - A "Data and terms" section in the README (replacing "Data source &
   license"): the MIT License covers the code only; the data are © European
   Union under CC BY 4.0 per the Commission's legal notice, with credit and
-  changes indicated. `tests/fixtures/NOTICE.md` states the fixtures' source,
-  licence and changes.
+  changes indicated. `tests/fixtures/NOTICE.md` states where the fixtures
+  come from.
 
 ### Changed
 
+- The test fixtures are now synthetic: every price, quantity, area, yield,
+  weight and trade value from the portal's answers, and the error answers'
+  time stamps, were replaced with made-up values from a seeded generator
+  (`tests/fixtures/make_synthetic.py`), so the repository holds no portal
+  data. The fixtures keep the answers' shape, keys, codes, labels and
+  periods; the tests check the new values.
 - README "Data and terms": dropped the caveat that the Agri-food Data Portal's
   own legal notice could not be read. The portal's footer links "Legal notice"
   to the Commission's legal notice (checked 20 December 2026), so the CC BY 4.0

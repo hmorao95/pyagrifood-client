@@ -1,7 +1,7 @@
 """
 This module provides the fake Agri-food service and HTTP stubs shared by the tests.
 
-:class:`FakeAgrifood` answers the client from the trimmed answers in
+:class:`FakeAgrifood` answers the client from the synthetic answers in
 ``tests/fixtures`` and mimics the API's filters; :class:`FakeSession` and
 :class:`FakeResponse` stand in for ``requests`` underneath the client.
 """

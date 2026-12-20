@@ -1,0 +1,26 @@
+[
+ {
+  "memberStateCode": "DE",
+  "memberStateName": "Germany",
+  "beginDate": "01/06/2025",
+  "endDate": "30/06/2025",
+  "month": 6,
+  "monthName": "Jun",
+  "price": "€45.66",
+  "unit": "100KG",
+  "year": 2025,
+  "product": "Raw milk"
+ },
+ {
+  "memberStateCode": "DE",
+  "memberStateName": "Germany",
+  "beginDate": "01/06/2025",
+  "endDate": "30/06/2025",
+  "month": 6,
+  "monthName": "Jun",
+  "price": "€59.96",
+  "unit": "100KG",
+  "year": 2025,
+  "product": "Organic raw milk"
+ }
+]

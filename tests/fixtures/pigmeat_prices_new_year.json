@@ -1,0 +1,22 @@
+[
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "30/12/2024",
+  "endDate": "05/01/2025",
+  "price": "€204.06",
+  "unit": "100 KG",
+  "weekNumber": 1,
+  "pigClass": "R"
+ },
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "30/12/2024",
+  "endDate": "05/01/2025",
+  "price": "€204.06",
+  "unit": "100 KG",
+  "weekNumber": 53,
+  "pigClass": "R"
+ }
+]

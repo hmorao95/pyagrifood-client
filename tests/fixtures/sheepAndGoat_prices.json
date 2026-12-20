@@ -1,0 +1,26 @@
+[
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€667.89",
+  "unit": "100kg",
+  "weekNumber": 37,
+  "category": "Heavy Lamb",
+  "marketName": "IE",
+  "marketingYear": 2025
+ },
+ {
+  "memberStateCode": "IE",
+  "memberStateName": "Ireland",
+  "beginDate": "01/09/2025",
+  "endDate": "07/09/2025",
+  "price": "€800.08",
+  "unit": "100kg",
+  "weekNumber": 36,
+  "category": "Heavy Lamb",
+  "marketName": "IE",
+  "marketingYear": 2025
+ }
+]

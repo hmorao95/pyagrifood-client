@@ -109,11 +109,11 @@ def test_cereal_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     assert frame["product_name"].dtype == "string"
     assert frame["date"].is_monotonic_increasing
     by_state = frame.set_index("member_state_code")
-    assert by_state.loc["LT", "price"] == pytest.approx(96.95)
+    assert by_state.loc["LT", "price"] == pytest.approx(201.04)
     assert by_state.loc["DK", "price"] == pytest.approx(0.0)
     assert frame.loc[frame["member_state_code"] == "EU+UK", "price"].isna().all()
     durum = frame[(frame["member_state_code"] == "FR") & (frame["week_number"] == 11)]
-    assert durum["price"].tolist() == pytest.approx([266.86, 190.26])
+    assert durum["price"].tolist() == pytest.approx([137.79, 248.31])
 
 
 def test_prices_without_dates_send_no_date(
@@ -164,7 +164,7 @@ def test_chunks_keep_new_year_weeks_once(
     assert tidy["date"].tolist() == list(
         pd.to_datetime(["2024-12-16", "2024-12-23", "2024-12-30", "2025-01-06"])
     )
-    assert tidy["value"].tolist() == pytest.approx([200.44, 201.06, 201.47, 198.74])
+    assert tidy["value"].tolist() == pytest.approx([200.44, 201.06, 204.06, 198.74])
 
 
 @pytest.mark.parametrize(
@@ -289,7 +289,7 @@ def test_monthly_prices_and_other_datasets(client: AgrifoodClient) -> None:
     assert milk["date"].tolist() == [pd.Timestamp("2025-06-01")] * 2
     crops = client.prices("protein_crops", "2024-07", "2024-07", tidy=True)
     assert set(crops["unit"]) == {"EUR/t"}
-    assert crops["value"].tolist() == pytest.approx([273.13, 265.0])
+    assert crops["value"].tolist() == pytest.approx([229.32, 304.76])
     cuts = client.prices("beef_cuts_monthly", "2025-01", "2025-01", "DE")
     assert cuts["month_number"].dtype == "Int64"
     live = client.prices("beef_live", "2025-09", "2025-09", tidy=True)
@@ -310,7 +310,7 @@ def test_fertiliser_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:
         "2025-01", "2025-01", products="K (Potash)", tidy=True
     )
     assert fake.last() == {"years": "2025", "products": "K (Potash)"}
-    assert jan["value"].tolist() == [330.0, 365.0, 552.0]
+    assert jan["value"].tolist() == [672.0, 271.0, 333.0]
     explicit = client.prices("fertiliser", "2025", "2025", years=2020)
     assert fake.last()["years"] == "2020"
     assert explicit.empty
@@ -400,9 +400,9 @@ def test_cereal_production(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     assert frame["year"].dtype == "Int64"
     tidy = client.production("cereals_production", "2024", tidy=True)
     assert tidy[["measure", "value", "unit"]].to_numpy().tolist() == [
-        ["area", 1808.5, "1000 ha"],
-        ["gross_production", 9783.01, "1000 t"],
-        ["yield", 5.41, "t/ha"],
+        ["area", 2176.8, "1000 ha"],
+        ["gross_production", 7104.0, "1000 t"],
+        ["yield", 3.26, "t/ha"],
     ]
     fake.tables["oilseeds/production"] = []
     assert client.production("oilseeds", crop_type="protein").empty
@@ -755,9 +755,9 @@ def test_writers(client: AgrifoodClient, tmp_path: Path) -> None:
     assert pd.read_csv(csv)["product"].tolist() == ["BUTTER", "SMP", "WHEYPOWDER"]
     xlsx = client.to_excel(tmp_path / "d.xlsx", "dairy", **args, tidy=True)
     assert pd.read_excel(xlsx, sheet_name="data")["value"].tolist() == [
-        560.0,
-        225.0,
-        90.0,
+        677.41,
+        73.45,
+        190.01,
     ]
     parquet = client.to_parquet(tmp_path / "p.parquet", "cereals_production")
     assert pd.read_parquet(parquet)["crop"].tolist() == ["Barley"]

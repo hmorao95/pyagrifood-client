@@ -1,0 +1,26 @@
+[
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€862.10",
+  "unit": "€/100kg",
+  "weekNumber": 50,
+  "product": "Lampante olive oil (2%)",
+  "market": "Average national price",
+  "marketingYear": "2024/2025"
+ },
+ {
+  "memberStateCode": "ES",
+  "memberStateName": "Spain",
+  "beginDate": "08/09/2025",
+  "endDate": "14/09/2025",
+  "price": "€517.54",
+  "unit": "€/100kg",
+  "weekNumber": 50,
+  "product": "Extra virgin olive oil (up to 0.8%)",
+  "market": "Average national price",
+  "marketingYear": "2024/2025"
+ }
+]

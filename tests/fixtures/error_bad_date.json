@@ -1,0 +1,8 @@
+{
+ "error": "Internal Server Error",
+ "status": "500",
+ "message": "An internal error occurred on the server.",
+ "technicalErrorMessage": "Date format must be dd/MM/yyyy",
+ "apiSubErrors": [],
+ "timestamp": "04/11/2026 22:15:45"
+}
