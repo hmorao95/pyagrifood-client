@@ -487,8 +487,9 @@ appropriate credit, for example "Source: European Commission, DG AGRI,
 Agri-food Data Portal", and indicate your changes. Content the EU does not
 own, and logos and trade marks, are not covered.
 
-The portal's own legal notice could not be read on 2026-12-05; the terms
-above are the Commission's general ones.
+The portal's "Legal notice" link, in its page footer, points to that same
+Commission legal notice (checked 20 December 2026), so the terms above are
+the portal's own.
 
 The test fixtures are real portal answers; their source and changes are in
 `tests/fixtures/NOTICE.md`. This project is not

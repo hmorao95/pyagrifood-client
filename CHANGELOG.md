@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- README "Data and terms": dropped the caveat that the Agri-food Data Portal's
+  own legal notice could not be read. The portal's footer links "Legal notice"
+  to the Commission's legal notice (checked 20 December 2026), so the CC BY 4.0
+  terms the section gives are the portal's own.
 - `update_csv` now runs on wrapkit's shared update,
   `wrapkit.incremental.update_frame`, instead of chaining its steps here. What
   it adds, keeps and returns is unchanged, and so are the look-back window, a
