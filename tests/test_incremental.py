@@ -9,7 +9,11 @@ import pandas as pd  # For freezing today and reading the CSV
 import pytest  # For monkeypatching and expected errors
 from wrapkit.incremental import SchemaChangeError  # For the column-change error
 
-from fakes import FakeAgrifood, load  # For the fake service and fixture rows
+from fakes import (
+    FakeAgrifood,  # For the fake service
+    fruit_veg_rows,  # For weekly and monthly prices of one series
+    load,  # For the fixture rows
+)
 from pyagrifood import AgrifoodClient  # For the client type hints
 
 
@@ -112,3 +116,42 @@ def test_update_csv_refuses_other_columns(
     with pytest.raises(SchemaChangeError, match="lack"):
         client.update_csv(path, "cereals_production", member_states="FR")
     assert path.read_bytes() == written
+
+
+def test_update_csv_fruit_veg_periods(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a revised weekly price leaves the month that starts the same day alone."""
+    rows = fruit_veg_rows()
+    fake.tables["fruitAndVegetable/pricesSupplyChain"] = rows
+    path = tmp_path / "fruit.csv"
+    created = client.update_csv(path, "fruit_veg", start="2025-09", end="2025-10")
+    assert len(created) == 5
+    rows[1]["price"] = "€30.50"
+    delta = client.update_csv(path, "fruit_veg", end="2025-10")
+    assert delta["value"].tolist() == [30.5]
+    stored = pd.read_csv(path)
+    first = stored[stored["date"] == "2025-09-01"].set_index("period_type")["value"]
+    assert first.to_dict() == {"Month": 40.0, "Week": 30.5}
+
+
+def test_fruit_veg_file_without_period_type(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a file from an older version is refused with a message that says to rebuild it."""
+    fake.tables["fruitAndVegetable/pricesSupplyChain"] = fruit_veg_rows()
+    path = tmp_path / "fruit.csv"
+    fresh = client.fruit_veg_prices("2025-09", "2025-10", tidy=True)
+    old = fresh.drop(columns="period_type")
+    old.to_csv(path, index=False)
+    written = path.read_bytes()
+    message = r"fruit\.csv lacks .*period_type.*move or delete it and fetch it again"
+    fake.calls.clear()
+    with pytest.raises(SchemaChangeError, match=message):
+        client.update_csv(path, "fruit_veg")
+    assert not fake.calls
+    assert path.read_bytes() == written
+    with pytest.raises(SchemaChangeError, match=message):
+        client.new_observations(path, "fruit_veg", start="2025-09")
+    with pytest.raises(SchemaChangeError, match="The extract lacks"):
+        client.new_observations(old, "fruit_veg", start="2025-09")

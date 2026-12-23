@@ -10,6 +10,7 @@ from collections.abc import Iterable  # For telling one filter value from severa
 from typing import TYPE_CHECKING, Any  # For type-only imports and record values
 
 import pandas as pd  # For reading the stored CSV's dates
+from wrapkit.incremental import SchemaChangeError  # For an extract to rebuild
 
 from pyagrifood.query import _API_DATE  # For the API date format
 
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     import datetime as dt  # For the date bound type alias
     from collections.abc import Mapping  # For the record type hint
     from pathlib import Path  # For the CSV path type hint
+
+    from pyagrifood.models import Dataset  # For the dataset type hint
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -43,6 +46,33 @@ def _last_stored_date(path: Path) -> pd.Timestamp | None:
     if dates.empty:
         return None
     return pd.to_datetime(dates, format="ISO8601").max().normalize()
+
+
+def _check_dims(columns: Iterable[object], spec: Dataset, source: str) -> None:
+    """
+    This function refuses a stored tidy extract that lacks one of its dataset's dimensions.
+
+    Without the column, rows that differ only in that dimension cannot be told
+    apart, so the extract cannot be updated: it has to be fetched again.
+
+    Args:
+        columns (Iterable[object]): The stored columns.
+        spec (Dataset): The dataset.
+        source (str): What was read, for the message.
+
+    Raises:
+        SchemaChangeError: If a dimension is missing.
+    """
+    stored = set(columns)
+    missing = [dim for dim in spec.dims if dim not in stored]
+    if missing:
+        msg = (
+            f"{source} lacks the column(s) {', '.join(missing)} of the tidy "
+            f"{spec.key} data, so it cannot be updated. It was made by an "
+            "older version or changed since: move or delete it and fetch it "
+            "again from its first start date."
+        )
+        raise SchemaChangeError(msg)
 
 
 def _values(value: object) -> Values:

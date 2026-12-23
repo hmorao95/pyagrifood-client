@@ -376,10 +376,12 @@ _DATASET_LIST = (
         "prices",
         "fruit_veg",
         "fruitAndVegetable/pricesSupplyChain",
-        "Fruit and vegetable prices along the supply chain",
+        "Fruit and vegetable prices along the supply chain, weekly and monthly",
         "weekly",
         _filters("years", "products", "product_stages", "varieties"),
-        (*_MS, "variety", "product_stage", "market"),
+        # The service answers weekly and monthly prices together, and both can
+        # start on the same day: period_type ("Week", "Month") tells them apart.
+        (*_MS, "variety", "product_stage", "market", "period_type"),
         _PRICE,
         _codes(
             products=("fruitAndVegetable/pricesSupplyChain/products", "product"),

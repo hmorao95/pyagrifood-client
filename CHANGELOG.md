@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- The tidy shape of `fruit_veg` (`fruit_veg_prices(..., tidy=True)`,
+  `prices fruit_veg --tidy`, `update_csv`, `new_observations`) mixed weekly
+  and monthly prices in one series with nothing to tell them apart, and kept
+  only one of the two when a week and a month began on the same day (in the
+  answer for September and October 2025, 327 of 4,016 prices were dropped). It
+  now has a `period_type` column (`Week`, `Month`) after `market`, and keeps
+  both. The default shape already had the column and keeps its rows.
+
+  **Rebuild stored `fruit_veg` files.** A CSV made by an earlier version has no
+  `period_type` column and may lack prices. `update_csv` and
+  `new_observations` now stop with a
+  `wrapkit.incremental.SchemaChangeError` that says so and leave the file as
+  it is: move or delete it, then run `update_csv` again with the first
+  `start`.
+
 ### Changed
 
 - Require wrapkit 0.11.2 (`wrapkit>=0.11.2,<0.12`), whose `update_frame`
