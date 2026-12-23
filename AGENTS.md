@@ -142,6 +142,11 @@ floor; CI's quality job sets `UV_PYTHON` to the same version.
 - Prices are strings: `"€680.03"`, `"€137,79"` (cereals: decimal comma),
   `"€,00"`, `"638.7976"` (sugar), or numbers (fertiliser), sometimes `null`.
   Values are euros even where `unit` says "national currency".
+- `fruitAndVegetable/pricesSupplyChain` answers weekly and monthly prices of
+  the same series in one list, told apart by `periodType` (`Week`, `Month`;
+  the spec also names `Third` and `Year`). Both can start on the same day, so
+  `period_type` is a dimension of the tidy `fruit_veg` shape. No parameter
+  selects one of them.
 - `months` and `weeks` count in each service's own (marketing) year; some
   services take `years`, others `marketingYears` (`yyyy/yyyy`, pigmeat and
   eggs a plain year). Filters by code (`productCodes`) come back as names

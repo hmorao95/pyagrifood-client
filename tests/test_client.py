@@ -21,7 +21,11 @@ import pytest  # For approximate values and expected errors
 import requests  # For the session type the fakes stand in for
 from wrapkit.testing import FakeSession as WrapkitSession  # For wrapkit's fake session
 
-from fakes import FakeAgrifood, load  # For the fake service and fixture rows
+from fakes import (
+    FakeAgrifood,  # For the fake service
+    fruit_veg_rows,  # For weekly and monthly prices of one series
+    load,  # For the fixture rows
+)
 from pyagrifood import (
     DATASETS,  # For the dataset registry
     MEMBER_STATES,  # For the member-state codes
@@ -297,6 +301,19 @@ def test_monthly_prices_and_other_datasets(client: AgrifoodClient) -> None:
     fv = client.fruit_veg_prices("2025-09", "2025-09", "ES")
     assert fv["is_calculated"].tolist() == ["N", "N"]
     assert fv["period"].dtype == "Int64"
+
+
+def test_fruit_veg_periods_stay_apart(
+    client: AgrifoodClient, fake: FakeAgrifood
+) -> None:
+    """This function checks that weekly and monthly prices that start the same day are both kept and labelled."""
+    fake.tables["fruitAndVegetable/pricesSupplyChain"] = fruit_veg_rows()
+    tidy = client.fruit_veg_prices("2025-09", "2025-10", "AT", tidy=True)
+    assert list(tidy.columns[-4:]) == ["market", "period_type", "value", "unit"]
+    series = {k: g["value"].tolist() for k, g in tidy.groupby("period_type")}
+    assert series == {"Week": [30.0, 31.0, 32.0], "Month": [40.0, 50.0]}
+    wide = client.fruit_veg_prices("2025-09", "2025-10", "AT")
+    assert len(wide) == 5
 
 
 def test_fertiliser_prices(client: AgrifoodClient, fake: FakeAgrifood) -> None:

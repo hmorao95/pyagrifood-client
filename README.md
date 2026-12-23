@@ -163,7 +163,7 @@ the shortcut methods fix the dataset and name its main filters.
 | `sheep_goat` | `sheep_goat_prices` | `sheepAndGoat/prices` | weekly | `product_codes` (`EU_H`, `EU_L`), `market_codes`, `marketing_years`, `months`, `weeks` | category, market |
 | `dairy` | `dairy_prices` | `dairy/prices` | weekly | `products`, `years`, `weeks` | product |
 | `raw_milk` | `raw_milk_prices` | `rawMilk/prices` | monthly | `products`, `years`, `months` | product |
-| `fruit_veg` | `fruit_veg_prices` | `fruitAndVegetable/pricesSupplyChain` | weekly | `products`, `product_stages`, `varieties`, `years` | variety, stage, market |
+| `fruit_veg` | `fruit_veg_prices` | `fruitAndVegetable/pricesSupplyChain` | weekly and monthly | `products`, `product_stages`, `varieties`, `years` | variety, stage, market, period type |
 | `olive_oil` | `olive_oil_prices` | `oliveOil/prices` | weekly | `products`, `markets`, `marketing_years`, `weeks` | product, market |
 | `wine` | `wine_prices` | `wine/prices` | weekly | `descriptions`, `years`, `months`, `weeks` | description |
 | `sugar` | `sugar_prices` | `sugar/prices` | monthly | `regions`, `contract_types`, `marketing_years`, `months` (no member states) | region, contract type |
@@ -176,6 +176,16 @@ the EU average. Prices are in euros; the `unit` column is kept as published
 names the quantity rather than the currency in some sectors. Oilseed and
 poultry rows say "national currency/…", but their values are in euros like
 the rest (Hungarian and Polish prices match the euro ones).
+
+`fruit_veg` answers hold weekly and monthly prices of the same variety, stage
+and market. The `period_type` column (`Week`, `Month`) tells them apart, in
+the default and the tidy shape; there is no API filter for it, so select one
+before you read a series:
+
+```python
+fruit = client.fruit_veg_prices("2025", member_states="AT", tidy=True)
+weekly = fruit[fruit["period_type"] == "Week"]
+```
 
 ### Production
 
@@ -327,6 +337,10 @@ is sorted by the dimensions, then `date`, and has the same bytes on every
 run, and a stored file with other columns raises
 `wrapkit.incremental.SchemaChangeError` instead of mixing rows. `new_observations(existing, dataset, ...)` returns
 that delta for a DataFrame or CSV path without writing anything.
+
+A tidy `fruit_veg` file made with version 0.2.0 or earlier has no `period_type`
+column and may lack prices, so both methods refuse it with that error: move
+or delete the file and run `update_csv` again with the first `start`.
 
 ```python
 client.update_csv("pigs.csv", "pigmeat", member_states="ES", start="2015")

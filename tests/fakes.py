@@ -27,6 +27,29 @@ def day(text: str) -> pd.Timestamp:
     return pd.Timestamp(pd.to_datetime(text, format="%d/%m/%Y"))
 
 
+def fruit_veg_rows() -> list[dict[str, Any]]:
+    """This function returns weekly and monthly prices of one series; a week and a month begin on 1 September."""
+    row = {**load("fruitAndVegetable_pricesSupplyChain")[0], "memberStateCode": "AT"}
+    periods = [
+        ("Month", 9, "01/09/2025", "30/09/2025", "€40.00"),
+        ("Week", 36, "01/09/2025", "07/09/2025", "€30.00"),
+        ("Week", 37, "08/09/2025", "14/09/2025", "€31.00"),
+        ("Month", 10, "01/10/2025", "31/10/2025", "€50.00"),
+        ("Week", 41, "06/10/2025", "12/10/2025", "€32.00"),
+    ]
+    return [
+        {
+            **row,
+            "periodType": kind,
+            "period": period,
+            "beginDate": begin,
+            "endDate": end,
+            "price": price,
+        }
+        for kind, period, begin, end, price in periods
+    ]
+
+
 class FakeAgrifood:
     """This class is an in-memory stand-in for the Agri-food services."""
 

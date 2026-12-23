@@ -104,6 +104,7 @@ from pyagrifood.frames import (
 )
 from pyagrifood.incremental import (
     _begins_after,  # For dropping rows a later chunk fetches
+    _check_dims,  # For refusing an extract made by an older version
     _last_stored_date,  # For the last date in a stored CSV
     _values,  # For narrowing filter values
 )
@@ -1226,7 +1227,10 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
         Rows name the variety (which includes the product, as in
         ``Tomatoes - Cherry/Special``), the stage (``Farmgate price``,
-        ``Ex-packaging station price``, ...) and the market.
+        ``Ex-packaging station price``, ...) and the market. The service
+        answers weekly and monthly prices together: ``period_type``
+        (``Week``, ``Month``) tells them apart in both shapes, so filter on it
+        before reading a series.
 
         Args:
             start (Bound): First period or day.
@@ -1488,11 +1492,17 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
         Returns:
             pd.DataFrame: The new (and revised) rows.
-        """
+
+        Raises:
+            SchemaChangeError: If ``existing`` lacks one of the dataset's
+                dimensions (an extract made by an older version).
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check_dims
         spec = _dataset(dataset)
         keys = ["date", *spec.dims]
         fresh = self._fetch(spec.key, {**kwargs, "tidy": True})
         prior = read_existing(existing, fresh, ["value"])
+        source = str(existing) if isinstance(existing, (str, Path)) else "The extract"
+        _check_dims(prior.columns, spec, source)
         new = select_new(
             fresh, prior, keys, ["value", "unit"], include_revisions=include_revisions
         )
@@ -1536,9 +1546,14 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
         Raises:
             ValueError: If the file does not exist yet and no ``start`` is given.
-        """
+            SchemaChangeError: If the stored file has other columns, such as a
+                ``fruit_veg`` file made before ``period_type`` was added; the
+                file is left as it is.
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check_dims and update_frame
         path = Path(path)
         spec = _dataset(dataset)
+        if path.exists() and path.stat().st_size:
+            _check_dims(pd.read_csv(path, nrows=0).columns, spec, str(path))
         keys = ["date", *spec.dims]
         options = {**kwargs, "tidy": True}
         last = _last_stored_date(path) if "start" not in options else None
