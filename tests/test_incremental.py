@@ -203,6 +203,16 @@ def dairy(fake: FakeAgrifood, monkeypatch: pytest.MonkeyPatch) -> FakeAgrifood:
     return fake
 
 
+def day(row: dict[str, Any]) -> str:
+    """This function returns the ISO day a raw row begins on."""
+    return f"{pd.to_datetime(row['beginDate'], format='%d/%m/%Y'):%Y-%m-%d}"
+
+
+def is_greek_butter(row: dict[str, Any]) -> bool:
+    """This function tells whether a raw row is a Greek butter price."""
+    return (row["memberStateCode"], row["product"]) == ("EL", "BUTTER")
+
+
 def asked(fake: FakeAgrifood) -> list[tuple[str | None, str | None, str]]:
     """This function returns member states, products and first day of each request, then forgets them."""
     calls = [
@@ -313,3 +323,132 @@ def test_update_csv_added_state_by_year(
     client.update_csv(path, "cereals_production", start="2015", member_states="FR")
     client.update_csv(path, "cereals_production", member_states=["FR", "DE"])
     assert counts(path) == {"FR": 30, "DE": 30}
+
+
+def test_update_csv_late_member_state(
+    client: AgrifoodClient, dairy: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a state reporting after the window leaves no hole, alone or with an added state."""
+    path = tmp_path / "dairy.csv"
+    rows = dairy.tables["dairy/prices"]
+    # Germany stops after 13 weeks (last row on 31 March), then delivers all.
+    cut = [r for r in rows if r["memberStateCode"] != "DE" or day(r) < "2025-04-01"]
+    dairy.tables["dairy/prices"] = cut
+    both = ["FR", "de"]
+    client.update_csv(path, "dairy", start="2025", member_states=both, products="SMP")
+    assert counts(path) == {"FR": 51, "DE": 13}
+    dairy.tables["dairy/prices"] = rows
+    dairy.calls.clear()
+    delta = client.update_csv(
+        path, "dairy", member_states=[*both, "EL"], products="SMP"
+    )
+    assert counts(path) == {"FR": 51, "DE": 51, "EL": 51}
+    assert not delta.duplicated(["date", "member_state_code"]).any()
+    assert asked(dairy) == [
+        ("EL", "SMP", "06/01/2025"),
+        ("FR,DE", "SMP", "23/09/2025"),
+        ("DE", "SMP", "31/03/2025"),
+    ]
+    # Nothing is late any more: one request, as before.
+    assert client.update_csv(
+        path, "dairy", member_states=[*both, "EL"], products="SMP"
+    ).empty
+    assert asked(dairy) == [("FR,DE,EL", "SMP", "23/09/2025")]
+
+
+def test_update_csv_late_and_ended_series(
+    client: AgrifoodClient,
+    dairy: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that an ended series is named in the log, and asks for itself and the late one only."""
+    path = tmp_path / "dairy.csv"
+    ended = [r for r in dairy.tables["dairy/prices"] if not is_greek_butter(r)]
+    ended += weekly("EL", "BUTTER", "2025-01-06", 5)
+    dairy.tables["dairy/prices"] = [
+        r for r in ended if r["memberStateCode"] != "DE" or day(r) < "2025-04-01"
+    ]
+    client.update_csv(path, "dairy", start="2025", products="BUTTER")
+    dairy.tables["dairy/prices"] = ended
+    dairy.calls.clear()
+    with caplog.at_level("INFO", logger="pyagrifood"):
+        client.update_csv(path, "dairy", products="BUTTER")
+    assert counts(path) == {"FR": 51, "DE": 51, "EL": 5}
+    # The filter left out is narrowed too; France keeps to the window.
+    assert asked(dairy) == [
+        (None, "BUTTER", "23/09/2025"),
+        ("DE,EL", "BUTTER", "03/02/2025"),
+    ]
+    quiet = [m for m in caplog.messages if "no newer rows for" in m]
+    assert len(quiet) == 1
+    assert "no newer rows for 1 series (EL / " in quiet[0]
+    # A series that is no longer asked for is left alone.
+    client.update_csv(path, "dairy", member_states=["FR", "DE"], products="BUTTER")
+    assert asked(dairy) == [("FR,DE", "BUTTER", "23/09/2025")]
+
+
+def test_update_csv_late_value_with_a_comma(
+    client: AgrifoodClient, dairy: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a stored value the API cannot be asked for leaves its filter out."""
+    path = tmp_path / "dairy.csv"
+    dairy.tables["dairy/prices"] += weekly("FR", "Milk, whole", "2025-01-06", 5)
+    client.update_csv(path, "dairy", start="2025", member_states="FR")
+    dairy.calls.clear()
+    assert client.update_csv(path, "dairy", member_states="FR").empty
+    assert asked(dairy) == [("FR", None, "23/09/2025"), ("FR", None, "03/02/2025")]
+
+
+def test_update_csv_late_state_by_year(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a state that skipped some annual rounds gets every missing year."""
+    barley = load("cereal_production")[0]
+    rows = [
+        {**barley, "memberStateCode": state, "year": year}
+        for state in ("FR", "DE")
+        for year in range(2015, 2025)
+    ]
+    table = "cereal/production"
+    fake.tables[table] = [
+        r for r in rows if r["memberStateCode"] == "FR" or int(r["year"]) < 2020
+    ]
+    path = tmp_path / "barley.csv"
+    client.update_csv(path, "cereals_production", start="2015")
+    assert counts(path) == {"FR": 30, "DE": 15}
+    fake.tables[table] = rows
+    fake.calls.clear()
+    client.update_csv(path, "cereals_production")
+    assert counts(path) == {"FR": 30, "DE": 30}
+    recent, late = (query for _, query in fake.calls)
+    assert late["memberStateCodes"] == "DE"
+    assert late["years"].startswith("2019,2020,")
+    assert "memberStateCodes" not in recent
+
+
+def test_update_csv_series_ended_years_ago(
+    client: AgrifoodClient,
+    dairy: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that a state that ended years ago costs no request, and is complete once it resumes."""
+    path = tmp_path / "dairy.csv"
+    old = weekly("EL", "SMP", "2020-01-06", 10)
+    rows = [r for r in dairy.tables["dairy/prices"] if r["memberStateCode"] == "FR"]
+    dairy.tables["dairy/prices"] = [*rows, *old]
+    args: dict[str, Any] = {"member_states": ["FR", "EL"], "products": "SMP"}
+    client.update_csv(path, "dairy", start="2020", **args)
+    assert counts(path) == {"FR": 51, "EL": 10}
+    dairy.calls.clear()
+    with caplog.at_level("INFO", logger="pyagrifood"):
+        assert client.update_csv(path, "dairy", **args).empty
+    assert asked(dairy) == [("FR,EL", "SMP", "23/09/2025")]
+    named = [m for m in caplog.messages if "1 series ended more than a year" in m]
+    assert len(named) == 1
+    assert "(EL / " in named[0]
+    # It resumes: the weeks between its last row and the window come too.
+    dairy.tables["dairy/prices"] = [*rows, *weekly("EL", "SMP", "2020-01-06", 312)]
+    client.update_csv(path, "dairy", **args)
+    assert counts(path) == {"FR": 51, "EL": 312}

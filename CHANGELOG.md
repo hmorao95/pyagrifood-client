@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A member state that reported later than the look-back window of `update_csv`
+  (90 days by default) after the others kept a hole in the file, without a
+  warning: the prices between its last stored row and the window were never
+  fetched. A stored series of your selection that ends before the window is now
+  read again from its own last date, in a separate request narrowed to such
+  series; without any, no request is added. A series that ended more than a year
+  before the window is not asked for until new rows of it turn up in the window,
+  and the log names it.
+
+  **Files that already have such a hole keep it**, as it cannot be seen once
+  later rows are stored: run `update_csv` once with a `start` before the hole, or
+  on the command line with a `--lookback-days` that reaches back to it.
 - A member state added to `member_states` on a later run of `update_csv` got
   only the prices of the look-back window (90 days by default), without a
   warning, so the file held years of France and three months of Germany. The

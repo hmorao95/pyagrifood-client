@@ -349,8 +349,18 @@ come back as names), the file cannot tell which series are missing: their rows
 of the look-back window are stored and a `UserWarning` says how to add the
 earlier ones, by running `update_csv` once with the file's first date as `start`
 (on the command line, with a larger `--lookback-days`). A `start` you give is
-used as it is. The window counts from the last date in the whole file, so give a
-larger `lookback_days` when one member state reports months after the others.
+used as it is.
+
+Late reports are caught up. The window counts from the last date in the whole
+file; a stored series that ends before it, such as a member state that reports
+months after the others, is read again from its own last date, in a separate
+request narrowed to the late series. This holds for a year: a series whose last
+row is more than 366 days before the window counts as ended and is not asked
+for, and the log names it. If new rows of it turn up in the window, it is read
+again from its last date, so it has no gap. To ask for it anyway, run
+`update_csv` once with a `start` before its last date (on the command line, with
+a larger `--lookback-days`). Do the same for a gap that is already in the middle
+of a stored series, which cannot be seen.
 
 A tidy `fruit_veg` file made with version 0.2.0 or earlier has no `period_type`
 column and may lack prices, so both methods refuse it with that error: move
