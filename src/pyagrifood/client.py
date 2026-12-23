@@ -66,6 +66,7 @@ Command line:
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import re  # For the no-data message and service path checks
+from collections.abc import Iterator  # For filters given as iterators
 from pathlib import Path  # For the output file paths
 from typing import (
     TYPE_CHECKING,  # For imports needed only by the type checker
@@ -103,10 +104,14 @@ from pyagrifood.frames import (
     _to_tidy,  # For the tidy output shape
 )
 from pyagrifood.incremental import (
+    _asked,  # For the filter values an update names
     _begins_after,  # For dropping rows a later chunk fetches
     _check_dims,  # For refusing an extract made by an older version
+    _held,  # For the filter values an extract holds
     _last_stored_date,  # For the last date in a stored CSV
+    _split_added,  # For telling added filter values from stored ones
     _values,  # For narrowing filter values
+    _warn_new_series,  # For warning about series without their history
 )
 from pyagrifood.query import (
     _api_date,  # For the dates the API expects
@@ -1511,6 +1516,76 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         )
         return new
 
+    def _fetch_update(
+        self,
+        path: Path,
+        spec: Dataset,
+        options: dict[str, Any],
+        last: pd.Timestamp,
+        lookback_days: int,
+    ) -> pd.DataFrame:
+        """
+        This method fetches what :meth:`update_csv` compares with a stored file.
+
+        Filter values the file does not hold are fetched from its first stored
+        date, one request range per filter that has any; the rest of the
+        selection from ``lookback_days`` before the last stored date.
+
+        Args:
+            path (Path): The stored CSV.
+            spec (Dataset): Its dataset.
+            options (dict[str, Any]): Arguments of the dataset's method,
+                without ``start``.
+            last (pd.Timestamp): The last stored date.
+            lookback_days (int): Days re-fetched before it.
+
+        Returns:
+            pd.DataFrame: The tidy rows.
+        """
+        stored = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+        dates = pd.to_datetime(stored["date"].dropna(), format="ISO8601")
+        first = dates.min().normalize()
+        start = last - pd.Timedelta(days=lookback_days)
+        if spec.period == "years":
+            # The API is asked for whole years, so compare all their rows:
+            # an annual row is dated 1 January, before the look-back day.
+            start = pd.Timestamp(year=start.year, month=1, day=1)
+        origin = str(min(first, start).date())
+        added, rest = _split_added(_asked(spec, options), _held(stored, spec))
+        frames: list[pd.DataFrame] = []
+        for name, values, narrowed in added:
+            names = ", ".join(values)
+            _log.info(
+                "%s holds no rows for %s %s: fetching them from %s on",
+                path,
+                name,
+                names,
+                origin,
+            )
+            history = self._fetch(spec.key, {**options, **narrowed, "start": origin})
+            got = _held(history, spec)[name]
+            if absent := [v for v in values if v.casefold() not in got]:
+                _log.warning(
+                    "%s: no rows came back for %s %s from %s on. Until some do, "
+                    "every update asks for that whole range again; leave them "
+                    "out to avoid it",
+                    spec.key,
+                    name,
+                    ", ".join(absent),
+                    origin,
+                )
+            frames.append(history)
+        if rest is not None:
+            recent = self._fetch(
+                spec.key, {**options, **rest, "start": str(start.date())}
+            )
+            _warn_new_series(
+                path, stored, recent, spec.dims, first=first, start=start, last=last
+            )
+            frames.append(recent)
+        filled = [frame for frame in frames if not frame.empty]
+        return pd.concat(filled, ignore_index=True) if filled else frames[0]
+
     def update_csv(
         self,
         path: str | Path,
@@ -1531,6 +1606,18 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         ``update_frame``: rows are sorted by the dimensions, then ``date``,
         the file has the same bytes on every run, and a stored file with
         other columns raises ``wrapkit.incremental.SchemaChangeError``.
+
+        A member state named in ``member_states`` that the file does not hold
+        yet is fetched from the file's first date, and so is a new value of a
+        filter that is a column of the file (``products`` of ``dairy``,
+        ``categories`` of ``beef``). One without any data is asked for again,
+        over that whole range, on every run; a log warning says so. When
+        another change of the filters brings in series the file does not hold
+        (``product_codes`` of ``cereals``, a filter left out), only their
+        rows of the look-back window are fetched and a ``UserWarning`` says
+        how to add the earlier ones. The window counts from the last date in
+        the whole file, so a member state that reports later than
+        ``lookback_days`` after the others needs a larger one.
 
         Args:
             path (str | Path): CSV to create or update in place.
@@ -1555,19 +1642,19 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         if path.exists() and path.stat().st_size:
             _check_dims(pd.read_csv(path, nrows=0).columns, spec, str(path))
         keys = ["date", *spec.dims]
-        options = {**kwargs, "tidy": True}
+        # An iterator would be used up before the request is built from it.
+        options = {
+            name: list(value) if isinstance(value, Iterator) else value
+            for name, value in {**kwargs, "tidy": True}.items()
+        }
         last = _last_stored_date(path) if "start" not in options else None
         if last is not None:
-            first = last - pd.Timedelta(days=lookback_days)
-            if spec.period == "years":
-                # The API is asked for whole years, so compare all their rows:
-                # an annual row is dated 1 January, before the look-back day.
-                first = pd.Timestamp(year=first.year, month=1, day=1)
-            options["start"] = str(first.date())
-        if "start" not in options:
+            fresh = self._fetch_update(path, spec, options, last, lookback_days)
+        elif "start" in options:
+            fresh = self._fetch(spec.key, options)
+        else:
             msg = f"{path} does not exist yet: give a start date for the first run."
             raise ValueError(msg)
-        fresh = self._fetch(spec.key, options)
         # The tidy shape sorts by its dimensions first, then by date.
         result = update_frame(
             path,

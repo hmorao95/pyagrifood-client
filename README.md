@@ -338,6 +338,20 @@ run, and a stored file with other columns raises
 `wrapkit.incremental.SchemaChangeError` instead of mixing rows. `new_observations(existing, dataset, ...)` returns
 that delta for a DataFrame or CSV path without writing anything.
 
+Selections can grow. A member state in `member_states` that the file does not
+hold yet is fetched from the file's first date, and so is a new value of a
+filter that is also a column of the file (`products` of `dairy`, `categories`
+of `beef`); the rest keeps to the look-back window, and a run that adds nothing
+makes no extra request. A state or value for which the portal has no data is
+asked for over that whole range on every run, with a warning in the log. When a
+filter is dropped, or comes back in another form (`product_codes` of `cereals`
+come back as names), the file cannot tell which series are missing: their rows
+of the look-back window are stored and a `UserWarning` says how to add the
+earlier ones, by running `update_csv` once with the file's first date as `start`
+(on the command line, with a larger `--lookback-days`). A `start` you give is
+used as it is. The window counts from the last date in the whole file, so give a
+larger `lookback_days` when one member state reports months after the others.
+
 A tidy `fruit_veg` file made with version 0.2.0 or earlier has no `period_type`
 column and may lack prices, so both methods refuse it with that error: move
 or delete the file and run `update_csv` again with the first `start`.
@@ -428,8 +442,8 @@ src/pyagrifood/
   exceptions.py        Exceptions raised by `pyagrifood`.
   frames.py            DataFrame helpers: numbers, dates, the typed series
                        frame and the tidy shape.
-  incremental.py       Incremental updates: the last stored date and the new
-                       rows for `update_csv`.
+  incremental.py       Incremental updates: what a stored CSV holds and what
+                       `update_csv` must fetch.
   models.py            Records of `pyagrifood`: `Dataset`, `Measure` and
                        `CodeList`.
   query.py             Query parameters: filter values, member states, date
