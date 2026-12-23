@@ -155,3 +155,161 @@ def test_fruit_veg_file_without_period_type(
         client.new_observations(path, "fruit_veg", start="2025-09")
     with pytest.raises(SchemaChangeError, match="The extract lacks"):
         client.new_observations(old, "fruit_veg", start="2025-09")
+
+
+def weekly(state: str, product: str, begins: str, weeks: int) -> list[dict[str, Any]]:
+    """This function returns weekly dairy prices of one member state and product."""
+    row = {**load("dairy_prices")[0], "memberStateCode": state, "product": product}
+    return [
+        {
+            **row,
+            "memberStateName": state,
+            "beginDate": f"{day:%d/%m/%Y}",
+            "endDate": f"{day + pd.Timedelta(days=6):%d/%m/%Y}",
+            "price": f"€{100 + number}.00",
+        }
+        for number, day in enumerate(pd.date_range(begins, periods=weeks, freq="7D"))
+    ]
+
+
+def counts(path: Path, column: str = "member_state_code") -> dict[str, int]:
+    """This function counts the stored rows by the values of one column."""
+    stored = pd.read_csv(path)
+    return {str(k): int(v) for k, v in stored[column].value_counts().items()}
+
+
+@pytest.fixture
+def dairy(fake: FakeAgrifood, monkeypatch: pytest.MonkeyPatch) -> FakeAgrifood:
+    """This function serves a year of weekly prices for three states and two products, filtered by both."""
+    keep = fake._keep
+
+    def keep_products(row: dict[str, Any], query: dict[str, str]) -> bool:
+        """This function applies the product filter, which the shared fake leaves out."""
+        products = query.get("products")
+        return keep(row, query) and (
+            products is None or row["product"] in products.split(",")
+        )
+
+    monkeypatch.setattr(fake, "_keep", keep_products)
+    monkeypatch.setattr(
+        pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-12-31"))
+    )
+    fake.tables["dairy/prices"] = [
+        row
+        for state in ("DE", "EL", "FR")
+        for product in ("BUTTER", "SMP")
+        for row in weekly(state, product, "2025-01-06", 51)
+    ]
+    return fake
+
+
+def asked(fake: FakeAgrifood) -> list[tuple[str | None, str | None, str]]:
+    """This function returns member states, products and first day of each request, then forgets them."""
+    calls = [
+        (q.get("memberStateCodes"), q.get("products"), q["beginDate"])
+        for _, q in fake.calls
+    ]
+    fake.calls.clear()
+    return calls
+
+
+def test_update_csv_added_member_state(
+    client: AgrifoodClient, dairy: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a member state added later gets its history, and the others the look-back only."""
+    path = tmp_path / "dairy.csv"
+    client.update_csv(path, "dairy", start="2025", member_states="FR", products="SMP")
+    dairy.calls.clear()
+    delta = client.update_csv(path, "dairy", member_states=["FR", "DE"], products="SMP")
+    assert len(delta) == 51
+    assert counts(path) == {"FR": 51, "DE": 51}
+    assert asked(dairy) == [("DE", "SMP", "06/01/2025"), ("FR", "SMP", "23/09/2025")]
+    # Once stored, one request over the look-back window is enough, also for
+    # another spelling of the codes and values given as an iterator.
+    again = client.update_csv(
+        path, "dairy", member_states=iter(["fr", "de"]), products="SMP"
+    )
+    assert again.empty
+    assert asked(dairy) == [("FR,DE", "SMP", "23/09/2025")]
+    # Only a state the file lacks: nothing stored is asked for again.
+    client.update_csv(path, "dairy", member_states="GR", products="SMP")
+    assert counts(path) == {"FR": 51, "DE": 51, "EL": 51}
+    assert asked(dairy) == [("EL", "SMP", "06/01/2025")]
+
+
+def test_update_csv_added_state_and_product(
+    client: AgrifoodClient, dairy: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that every pair of an added state and an added product is complete."""
+    path = tmp_path / "dairy.csv"
+    client.update_csv(path, "dairy", start="2025", member_states="FR", products="SMP")
+    dairy.calls.clear()
+    client.update_csv(path, "dairy", member_states="FR,DE", products="SMP,BUTTER")
+    assert asked(dairy) == [
+        ("DE", "SMP,BUTTER", "06/01/2025"),
+        ("FR", "BUTTER", "06/01/2025"),
+        ("FR", "SMP", "23/09/2025"),
+    ]
+    stored = pd.read_csv(path)
+    assert stored.groupby(["member_state_code", "product"]).size().tolist() == [51] * 4
+
+
+def test_update_csv_explicit_start_wins(
+    client: AgrifoodClient, dairy: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a start given by the user is the only one asked for."""
+    path = tmp_path / "dairy.csv"
+    client.update_csv(path, "dairy", start="2025", member_states="FR")
+    dairy.calls.clear()
+    client.update_csv(path, "dairy", start="2025-12", member_states=["FR", "DE"])
+    assert asked(dairy) == [("FR,DE", None, "01/12/2025")]
+
+
+@pytest.mark.usefixtures("dairy")
+def test_update_csv_state_without_data(
+    client: AgrifoodClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a state without any price is named in the log on every run."""
+    path = tmp_path / "dairy.csv"
+    client.update_csv(path, "dairy", start="2025", member_states="FR")
+    for _ in range(2):
+        caplog.clear()
+        assert client.update_csv(path, "dairy", member_states=["FR", "MT"]).empty
+        warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        assert len(warned) == 1
+        assert "no rows came back for member_states MT from 2025-01-06" in warned[0]
+
+
+@pytest.mark.usefixtures("dairy")
+def test_update_csv_warns_about_unnamed_series(
+    client: AgrifoodClient, tmp_path: Path
+) -> None:
+    """This function checks that dropping a filter warns, and that following the warning completes the file."""
+    path = tmp_path / "dairy.csv"
+    client.update_csv(path, "dairy", start="2025", member_states="FR", products="SMP")
+    with pytest.warns(UserWarning, match="did not hold 1 of the series") as caught:
+        client.update_csv(path, "dairy", member_states="FR")
+    message = str(caught[0].message)
+    assert "FR / FR / BUTTER" in message
+    assert "start='2025-01-06'" in message
+    assert "--lookback-days 350" in message
+    assert Path(caught[0].filename).name == "test_incremental.py"
+    assert counts(path, "product") == {"SMP": 51, "BUTTER": 13}
+    client.update_csv(path, "dairy", lookback_days=350, member_states="FR")
+    assert counts(path, "product") == {"SMP": 51, "BUTTER": 51}
+
+
+def test_update_csv_added_state_by_year(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that a series served by year asks for every stored year of an added state."""
+    barley = load("cereal_production")[0]
+    fake.tables["cereal/production"] = [
+        {**barley, "memberStateCode": state, "year": year}
+        for state in ("FR", "DE")
+        for year in range(2015, 2025)
+    ]
+    path = tmp_path / "barley.csv"
+    client.update_csv(path, "cereals_production", start="2015", member_states="FR")
+    client.update_csv(path, "cereals_production", member_states=["FR", "DE"])
+    assert counts(path) == {"FR": 30, "DE": 30}

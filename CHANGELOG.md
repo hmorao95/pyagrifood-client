@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A member state added to `member_states` on a later run of `update_csv` got
+  only the prices of the look-back window (90 days by default), without a
+  warning, so the file held years of France and three months of Germany. The
+  same happened to an added product or other filter value. A member state the
+  file does not hold is now fetched from the file's first date, and so is a new
+  value of a filter that is a column of the file (`products` of `dairy`,
+  `categories` of `beef`). The rest of the selection keeps to the look-back
+  window, and a `start` you give is still used as it is. Series that come in
+  another way (a filter dropped, `product_codes` of `cereals`) still get the
+  window only, now with a `UserWarning` that says how to add the earlier rows.
+
+  **Check files whose selection grew.** Rows missed by an earlier version are
+  not added on their own, as the file already holds the member state: run
+  `update_csv` once with the file's first date as `start`, or on the command
+  line with a `--lookback-days` that reaches back to it.
 - The tidy shape of `fruit_veg` (`fruit_veg_prices(..., tidy=True)`,
   `prices fruit_veg --tidy`, `update_csv`, `new_observations`) mixed weekly
   and monthly prices in one series with nothing to tell them apart, and kept
