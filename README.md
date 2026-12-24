@@ -531,7 +531,7 @@ then open `docs/_build/html/index.html`.
 
 If you use this wrapper, please cite it (see `CITATION.cff`):
 
-> Morão, H. (2026). *pyagrifood-client* (v0.2.0) [Software].
+> Morão, H. (2026). *pyagrifood-client* (v0.3.0) [Software].
 > https://github.com/hmorao95/pyagrifood-client
 
 Please also credit the data source: European Commission, Directorate-General
