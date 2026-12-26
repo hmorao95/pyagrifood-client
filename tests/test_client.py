@@ -405,6 +405,37 @@ def test_empty_filter_is_refused(client: AgrifoodClient, fake: FakeAgrifood) -> 
     assert fake.calls == []
 
 
+@pytest.mark.parametrize(
+    "states", ["GR,FR", " gr , fr ", ["GR,FR"], ("GR", "FR"), pd.Series(["GR", "FR"])]
+)
+def test_member_states_as_text(
+    client: AgrifoodClient, fake: FakeAgrifood, states: Any
+) -> None:
+    """This function checks that every code of a comma-separated text is spelled as the API does, like those of a list."""
+    client.pigmeat_prices("2025-09", "2025-09", member_states=states)
+    client.production("cereals", "2024", "2024", member_states=states)
+    client.trade("export", states)
+    sent = [query["memberStateCodes"] for _, query in fake.calls]
+    assert sent == ["EL,FR"] * 3
+
+
+def test_member_states_of_commas_only(
+    client: AgrifoodClient, fake: FakeAgrifood
+) -> None:
+    """This function checks that a text without any code raises instead of asking for every state."""
+    with pytest.raises(ValueError, match="member_states was given but holds no"):
+        client.dairy_prices("2025", member_states=" , ")
+    assert fake.calls == []
+
+
+def test_united_kingdom_is_listed(client: AgrifoodClient, fake: FakeAgrifood) -> None:
+    """This function checks that the United Kingdom's own rows, up to 1 February 2020, can be found and asked for."""
+    states = client.member_states().set_index("code")["name"]
+    assert states["UK"].startswith("United Kingdom")
+    client.pigmeat_prices("2019", "2019", member_states=["GB", "EU+UK"])
+    assert fake.last()["memberStateCodes"] == "UK,EU+UK"
+
+
 def test_cereal_production(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     """This function checks that annual crop production comes tidy with units."""
     frame = client.production("cereals", "2023", "2024", "FR", crops="Barley")

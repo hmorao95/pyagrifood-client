@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 _API_DATE = "%d/%m/%Y"
 
 # ISO spellings the API does not use, mapped to its codes.
-_MEMBER_STATE_ALIASES = {"GR": "EL"}
+_MEMBER_STATE_ALIASES = {"GR": "EL", "GB": "UK"}
 
 
 # --------------------------------------------------------------------------- #
@@ -99,7 +99,10 @@ def _filter(values: Values, name: str) -> list[str]:
 
 def _member_states(values: Values) -> list[str]:
     """
-    This function normalises member-state codes: upper case, ``GR`` as ``EL``.
+    This function normalises member-state codes: upper case, ``GR`` as ``EL``, ``GB`` as ``UK``.
+
+    A comma separates codes, as in the request itself, so each one in a text
+    such as ``"GR,FR"`` is normalised.
 
     Args:
         values (Values): One code or several.
@@ -108,7 +111,8 @@ def _member_states(values: Values) -> list[str]:
         list[str]: The codes as the API spells them (see :func:`_filter`
         for an empty filter).
     """
-    codes = (v.upper() for v in _filter(values, "member_states"))
+    parts = [part for v in _as_list(values) for part in v.upper().split(",")]
+    codes = _filter(None if values is None else parts, "member_states")
     return [_MEMBER_STATE_ALIASES.get(c, c) for c in codes]
 
 

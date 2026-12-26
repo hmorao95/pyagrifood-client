@@ -22,8 +22,9 @@ if TYPE_CHECKING:
     type Bound = str | int | dt.date | None
 
 
-#: Member-state codes as the API spells them (Greece is ``EL``), plus the EU
-#: aggregates some services publish.
+#: Member-state codes as the API spells them (Greece is ``EL``), with the United
+#: Kingdom, whose own rows go up to 1 February 2020, and the EU aggregates some
+#: services publish.
 MEMBER_STATES: dict[str, str] = {
     "AT": "Austria",
     "BE": "Belgium",
@@ -52,6 +53,7 @@ MEMBER_STATES: dict[str, str] = {
     "SE": "Sweden",
     "SI": "Slovenia",
     "SK": "Slovakia",
+    "UK": "United Kingdom (up to 1 February 2020)",
     "EU": "European Union",
     "EU+UK": "European Union + UK",
 }

@@ -504,8 +504,10 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         This method lists the member-state codes the API uses.
 
         Returns:
-            pd.DataFrame: ``code`` and ``name``; Greece is ``EL`` (``GR`` is
-            accepted as a filter too) and ``EU``/``EU+UK`` are aggregates.
+            pd.DataFrame: ``code`` and ``name``; Greece is ``EL`` and the
+            United Kingdom, with rows up to 1 February 2020, ``UK`` (``GR`` and
+            ``GB`` are accepted as filters too), and ``EU``/``EU+UK`` are
+            aggregates.
         """
         return pd.DataFrame(
             {"code": list(MEMBER_STATES), "name": list(MEMBER_STATES.values())}

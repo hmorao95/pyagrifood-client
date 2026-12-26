@@ -97,7 +97,7 @@ client = AgrifoodClient()
 
 # What is there
 client.datasets()  # key, endpoint, frequency, filters, code lists
-client.member_states()  # codes as the API spells them (Greece is EL)
+client.member_states()  # codes as the API spells them (EL is Greece, UK the United Kingdom)
 client.codes("cereals", "product_codes")  # BLTPAN, DUR, MAI, ORGFOUR, ...
 client.codes("beef", "categories")
 
@@ -171,7 +171,7 @@ the shortcut methods fix the dataset and name its main filters.
 
 Every member-state series also has `member_state_code` and
 `member_state_name` as dimensions; `EU` (and for some products `EU+UK`) is
-the EU average. Prices are in euros; the `unit` column is kept as published
+the EU average. The United Kingdom's own rows are under `UK`, up to 1 February 2020. Prices are in euros; the `unit` column is kept as published
 (`€/100Kg`, `100 KG`, `TONNES`, `Euro / HL.`, `P` for piglets per head), so it
 names the quantity rather than the currency in some sectors. Oilseed and
 poultry rows say "national currency/…", but their values are in euros like

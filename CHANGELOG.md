@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `member_states="GR,FR"` left Greece out without a message, although
+  `["GR", "FR"]` works: `GR` was turned into the API's `EL` only when it stood
+  alone, and the API skips a code it does not know. Each code of a
+  comma-separated text is now read as in a list, in every method and shortcut.
+  The command line was not affected.
+
+  **Files written with `member_states` as a text that holds `GR` and a comma**
+  lack Greece. Fetch them again. A file kept with `update_csv` is complete if it
+  was updated a second time with 0.3.0 and without a `start`; otherwise the next
+  such update adds Greece from the file's first date.
+- `member_states()` (and the `member-states` command) now lists `UK`, under
+  which the API has the United Kingdom's own prices up to 1 February 2020. `GB`
+  is accepted for it. Long extracts made by going through that list held the
+  `EU+UK` average but no British prices; calls without `member_states` were
+  complete.
+
 ## [0.3.0] - 2026-12-24
 
 ### Fixed
