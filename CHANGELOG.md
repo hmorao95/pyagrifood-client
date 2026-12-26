@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   which the API has the United Kingdom's own prices up to 1 February 2020. `GB`
   is accepted for it. Long extracts made by going through that list held the
   `EU+UK` average but no British prices; calls without `member_states` were
-  complete.
+  complete. Leave `UK` out of an `update_csv` that goes through the list when the
+  file begins after that date: a state without rows is asked for over the whole
+  range on every run.
 - `production("sheep_goat", months=6)` always returned an empty frame. This one
   service takes English month names, according to the API's description, where
   the others take numbers. Numbers from 1 to 12 are now sent as names; names
