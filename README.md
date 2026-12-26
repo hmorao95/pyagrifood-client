@@ -411,7 +411,9 @@ uv run pyagrifood-client update-csv wheat.csv cereals --start 2010 --member-stat
 
 A dataset's filters are flags (`--product-codes`, `--pig-classes`,
 `--marketing-years`, ...). Arguments that take several values separate them
-with `;` or `,`. `--out` picks the format from the suffix (`.csv`, `.xlsx`,
+with `;` or `,`. In the `--params` of `query`, where `;` and `&` separate the
+parameters, only commas do, each parameter is given once, and a space is typed as
+it is or as `%20` (`+` stays a plus sign, as in `EU+UK`). `--out` picks the format from the suffix (`.csv`, `.xlsx`,
 `.parquet`, `.json`). A failed command prints a one-line `Error: ...` and
 exits with code 1.
 

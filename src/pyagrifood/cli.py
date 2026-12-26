@@ -325,14 +325,27 @@ class _Cli:
             endpoint (str): The service path.
             params (str | None): Parameters as ``name=value`` pairs separated
                 by ``&`` or ``;``, e.g. ``"years=2024&memberStateCodes=FR"``.
+                Commas separate several values of one parameter; a space is
+                typed as it is or as ``%20``.
             out (str | None): Write here instead of printing.
 
         Returns:
             str: The table, or a status line when ``out`` is used.
+
+        Raises:
+            ValueError: If a parameter is given twice.
         """
-        options = dict(
-            parse_qsl(str(params or "").replace(";", "&"), strict_parsing=False)
-        )
+        # A plus sign belongs to the value (EU+UK), it is not a space.
+        text = str(params or "").replace(";", "&").replace("+", "%2B")
+        options: dict[str, str] = {}
+        for name, value in parse_qsl(text, strict_parsing=False):
+            if name in options:
+                msg = (
+                    f"{name} is given more than once: write its values in one "
+                    f"parameter, separated by commas ({name}={options[name]},{value})."
+                )
+                raise ValueError(msg)
+            options[name] = value
         return self._show(self._client.query(endpoint, options), out)
 
     def update_csv(

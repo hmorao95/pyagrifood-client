@@ -487,7 +487,13 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             ``title``, ``frequency``, ``filters`` and ``code_lists`` (both
             comma-separated); ``member_states`` says whether the dataset
             takes member-state codes.
+
+        Raises:
+            ValueError: For another ``kind``.
         """
+        if kind not in {None, "prices", "production"}:
+            msg = f"Unknown kind {kind!r}: use prices or production."
+            raise ValueError(msg)
         rows = [
             {
                 "key": d.key,

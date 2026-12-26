@@ -81,6 +81,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   **Fetch again extracts of dairy production made with that category in
   `categories`**: they lack it. A file kept with `update_csv` gets its history
   with the next update.
+- The `query` command turned a plus sign in `--params` into a space, so
+  `memberStateCodes=UK,EU+UK` returned the UK only. A plus sign is now kept; type
+  a space as it is or as `%20`. A parameter given twice
+  (`memberStateCodes=FR&memberStateCodes=DE`) kept its last value without a
+  message; it now ends in an error that shows the form with commas. Fetch again
+  what such commands wrote with `--out`. `query` in Python was not affected.
+- `datasets("price")`, and `datasets --kind price` on the command line, ended in
+  a `KeyError` with a full traceback. Any other `kind` than `prices` and
+  `production` now raises a `ValueError` that names the two.
 
 ## [0.3.0] - 2026-12-24
 

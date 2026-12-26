@@ -175,6 +175,35 @@ def test_cli_category_with_commas(
     assert set(pd.read_csv(Path("outputs") / "tidy.csv")["category"]) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "sent"),
+    [
+        ("memberStateCodes=EU+UK", {"memberStateCodes": "EU+UK"}),
+        ("memberStateCodes=EU%2BUK", {"memberStateCodes": "EU+UK"}),
+        (
+            "memberStateCodes=UK,EU+UK;crops=Soft wheat&years=2024",
+            {"memberStateCodes": "UK,EU+UK", "crops": "Soft wheat", "years": "2024"},
+        ),
+        ("crops=Soft%20wheat", {"crops": "Soft wheat"}),
+    ],
+)
+def test_cli_query_plus_sign(
+    cli: Any, fake: FakeAgrifood, text: str, sent: dict[str, str]
+) -> None:
+    """This function checks that a plus sign in a parameter, as in the code EU+UK, stays one."""
+    fake.tables["organic/prices"] = []
+    fire.Fire(cli, command=["query", "organic/prices", "--params", text])
+    assert fake.last() == sent
+
+
+def test_cli_query_repeated_name(cli: Any, fake: FakeAgrifood) -> None:
+    """This function checks that a parameter given twice is refused, not cut to its last value."""
+    text = "memberStateCodes=FR&years=2024&memberStateCodes=DE"
+    with pytest.raises(ValueError, match="memberStateCodes is given more than once"):
+        fire.Fire(cli, command=["query", "organic/prices", "--params", text])
+    assert fake.calls == []
+
+
 def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:
     """This function checks that update-csv creates the file in outputs/, then reports the delta."""
     status = fire.Fire(

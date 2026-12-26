@@ -87,6 +87,10 @@ def test_datasets_and_member_states() -> None:
     assert "stage_codes" in cereals["code_lists"]
     assert not table.set_index("key").loc["sugar", "member_states"]
     assert set(AgrifoodClient.datasets("production")["kind"]) == {"production"}
+    assert set(AgrifoodClient.datasets("prices")["kind"]) == {"prices"}
+    for kind in ("price", "Production", "trade", ""):
+        with pytest.raises(ValueError, match="use prices or production"):
+            AgrifoodClient.datasets(kind)
     states = AgrifoodClient.member_states()
     assert len(states) == len(MEMBER_STATES)
     assert states.set_index("code").loc["EL", "name"] == "Greece"
