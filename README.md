@@ -245,7 +245,9 @@ with dates (all weekly and most monthly prices) they become the API's
 `beginDate`/`endDate`, which return only the rows whose **whole** period lies
 inside: `end="2024"` stops at the last week that ends by 31 December. No
 `end` means today; with no `start` either, the whole history (or what the
-period filters select) is fetched. For fertiliser and production, `start` and
+period filters select) is fetched. Write a day as `2025-09-01`: a text such as
+`01/09/2025` or `1.9.2025`, which can be 1 September or 9 January, raises
+`ValueError`. For fertiliser and production, `start` and
 `end` choose the `years` sent; for sugar, which has no such filter, the
 history is fetched; both are then cut by `date`.
 

@@ -715,7 +715,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         a weekly price is returned when its whole week lies inside, so
         ``end="2024"`` stops at the last week that ends by 31 December. No
         ``end`` means today; with no ``start`` either, the whole history (or
-        what the period filters select) is fetched. The filters are the
+        what the period filters select) is fetched. A day is written
+        ``2024-06-15``; one that can be read two ways (``05/06/2024``) raises
+        ``ValueError``. The filters are the
         dataset's (see :meth:`datasets`), several values as a list or a
         comma-separated string, e.g. ``product_codes=["BLTPAN", "MAI"]``;
         ``codes(dataset, filter)`` lists their values. ``weeks`` and

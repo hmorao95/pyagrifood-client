@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   the others take numbers. Numbers from 1 to 12 are now sent as names; names
   work as before. Fetch again any extract of `sheep_goat` production made with
   numbers in `months`: it is empty.
+- A day written as in the API, `start="01/09/2025"`, was read as 9 January, while
+  `13/09/2025` was read as 13 September, so a range could begin or end months
+  off without a message. The same held for `01.09.2025`, `01-09-2025`, for `end`
+  and on the command line. Such a day now raises a `ValueError` that asks for the
+  form `2025-09-01`, and so does one with a two-digit year. Days with one reading and
+  months such as `09/2025` are taken as before.
+
+  **Fetch again extracts whose `start` or `end` was typed that way** with a day
+  of 12 or less: they hold too many or too few periods.
 
 ## [0.3.0] - 2026-12-24
 

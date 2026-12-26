@@ -7,6 +7,7 @@ Pure helpers, no HTTP.
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import math  # For spotting NaN filter values
+import re  # For spotting days that can be read two ways
 from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 import pandas as pd  # For missing values and the day arithmetic
@@ -26,6 +27,9 @@ if TYPE_CHECKING:
 
 # The API's date format, both in parameters and in answers.
 _API_DATE = "%d/%m/%Y"
+
+# A day, a month and a year in figures, the year last: 01/09/2025, 1.9.2025, 01-09-25.
+_YEAR_LAST = re.compile(r"\s*(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4}|\d{2})(?!\d)")
 
 # ISO spellings the API does not use, mapped to its codes.
 _MEMBER_STATE_ALIASES = {"GR": "EL", "GB": "UK"}
@@ -129,6 +133,35 @@ def _blank(bound: Bound) -> bool:
     return bound is None or not str(bound).strip()
 
 
+def _label(bound: Bound) -> str:
+    """
+    This function returns a period bound as text, refusing a day that can be read two ways.
+
+    ``01/09/2025`` is 1 September to the API and 9 January to pandas, which
+    reads the month first when it can and the day first when it cannot.
+
+    Args:
+        bound (Bound): The bound.
+
+    Returns:
+        str: The bound as text.
+
+    Raises:
+        ValueError: For a day whose month is unclear, or with a two-digit year.
+    """
+    label = str(bound)
+    if match := _YEAR_LAST.match(label):
+        figures = {int(match[1]), int(match[2])}
+        both_months = len(figures) > 1 and max(figures) <= 12  # ruff: ignore[magic-value-comparison] - months of a year
+        if both_months or len(match[3]) == 2:  # ruff: ignore[magic-value-comparison] - a year without its century
+            msg = (
+                f"{label!r} can be read day first or month first: write the day "
+                "as year-month-day, such as 2025-09-30."
+            )
+            raise ValueError(msg)
+    return label
+
+
 def _bounds(start: Bound, end: Bound) -> tuple[pd.Timestamp, pd.Timestamp] | None:
     """
     This function turns ``start``/``end`` into inclusive first and last days.
@@ -146,19 +179,20 @@ def _bounds(start: Bound, end: Bound) -> tuple[pd.Timestamp, pd.Timestamp] | Non
         or ``None`` when no ``start`` is given.
 
     Raises:
-        ValueError: For ``end`` without ``start``, an unparsable bound or
-            ``start`` after ``end``.
+        ValueError: For ``end`` without ``start``, an unparsable bound, a day
+            such as ``01/09/2025`` (see :func:`_label`) or ``start`` after
+            ``end``.
     """
     if _blank(start):
         if not _blank(end):
             msg = "Give a start with the end (or neither)."
             raise ValueError(msg)
         return None
-    low = period_start(str(start)).normalize()
+    low = period_start(_label(start)).normalize()
     if _blank(end):
         high = pd.Timestamp.today().normalize()
     else:
-        label = str(end)
+        label = _label(end)
         stop = period_end(label)
         # A year, quarter or month ends just before the next one starts.
         high = (stop - pd.Timedelta(days=1)) if stop != period_start(label) else stop
