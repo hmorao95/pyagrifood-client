@@ -78,9 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   never returned the category "Butter, incl. dehydrated butter and ghee, and
   other fats and oils derived from milk; dairy spreads", and said nothing when it
   was named along with others. The API reads the commas in the name as the end of
-  a value. When a category with a comma is named, the client now leaves the
-  filter out of the request and selects the rows itself, also on the command
-  line.
+  a value. When a value of `categories` holds a comma, the client now leaves the
+  filter out of the request, which downloads every category, and selects the rows
+  itself, also on the command line. A list of names without commas is sent as
+  before.
 
   **Fetch again extracts of dairy production made with that category in
   `categories`**: they lack it. A file kept with `update_csv` gets its history

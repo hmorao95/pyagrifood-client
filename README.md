@@ -215,7 +215,9 @@ One category of `dairy` holds commas in its name, "Butter, incl. dehydrated
 butter and ghee, and other fats and oils derived from milk; dairy spreads", and
 the API reads a comma as the end of a value. `categories` takes the name all the
 same, alone or among others and on the command line: the client then asks for
-all categories and keeps the ones you named. No other filter does this.
+all categories and keeps the ones you named. It does the same for several
+categories in one text, since only the answer shows where a name ends; give a list
+to ask for those alone. No other filter does this.
 
 ### Trade
 
