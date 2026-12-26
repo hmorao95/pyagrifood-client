@@ -96,6 +96,7 @@ from pyagrifood.datasets import (
     DATASETS,  # For the dataset registry
     MEMBER_STATES,  # For the member-state listing
     _dataset,  # For looking up a dataset
+    _spelled,  # For filter values as a service spells them
 )
 from pyagrifood.frames import (
     _frame,  # For building frames from answers
@@ -587,7 +588,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
                 raise ValueError(msg)
         for name, api in spec.filters:
             if values := _filter(filters.get(name), name):
-                params.append((api, ",".join(values)))
+                params.append((api, ",".join(_spelled(spec, name, values))))
         return params
 
     def _rows(
@@ -811,7 +812,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             **filters (Values): The dataset's filters: ``crops``,
                 ``categories``, ``animals``, ``meats``, ``items``,
                 ``crop_type`` (``protein`` or ``oilseeds``), ``years``,
-                ``months``.
+                ``months`` (1 to 12; for ``sheep_goat`` also English names).
 
         Returns:
             pd.DataFrame | pl.DataFrame: The production rows.

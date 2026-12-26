@@ -594,6 +594,52 @@ _TRADE_CODES: dict[str, CodeList] = {
 }
 
 
+_MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
+# Filter values, in lower case, that a service only knows by another spelling:
+# (dataset key, filter) -> {value given: value sent}.
+_SPELLINGS: dict[tuple[str, str], dict[str, str]] = {
+    # The only months filter that takes names; the others take numbers.
+    ("sheep_goat_production", "months"): {
+        text: name
+        for number, name in enumerate(_MONTH_NAMES, start=1)
+        for text in (str(number), f"{number:02d}")
+    },
+}
+
+
+def _spelled(spec: Dataset, name: str, values: list[str]) -> list[str]:
+    """
+    This function spells filter values the way the dataset's service knows them.
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (list[str]): Its values; a comma separates several in one text.
+
+    Returns:
+        list[str]: The values to send, those of :data:`_SPELLINGS` replaced.
+    """
+    spellings = _SPELLINGS.get((spec.key, name))
+    if spellings is None:
+        return values
+    parts = [part.strip() for value in values for part in value.split(",")]
+    return [spellings.get(part.casefold(), part) for part in parts]
+
+
 def _dataset(name: str, kind: str | None = None) -> Dataset:
     """
     This function returns a dataset by key.

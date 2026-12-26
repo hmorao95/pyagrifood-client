@@ -471,6 +471,41 @@ def test_meat_and_dairy_production(client: AgrifoodClient) -> None:
     assert wide.empty
 
 
+@pytest.mark.parametrize(
+    ("months", "sent"),
+    [
+        (6, "June"),
+        ("06", "June"),
+        ([1, 12], "January,December"),
+        ("6, 7", "June,July"),
+        (["June", "7"], "June,July"),
+    ],
+)
+def test_sheep_goat_months_are_sent_as_names(
+    client: AgrifoodClient, fake: FakeAgrifood, months: Any, sent: str
+) -> None:
+    """This function checks that month numbers reach the one service that only knows month names."""
+    fake.tables["sheepAndGoat/production"] = [
+        {
+            "memberStateCode": "AT",
+            "memberStateName": "Austria",
+            "year": 2023,
+            "month": "June",
+            "meat": "Sheepmeat",
+            "item": "Slaughterings",
+            "tonnes": 0.5,
+            "heads": 25.0,
+            "kgPerHead": 20.0,
+        }
+    ]
+    frame = client.production("sheep_goat", "2023", "2023", "AT", months=months)
+    assert fake.last()["months"] == sent
+    assert frame["date"].tolist() == [pd.Timestamp("2023-06-01")]
+    # The other services take the number.
+    client.production("beef", "2025", "2025", months=months)
+    assert fake.last()["months"] == ",".join(incremental._as_list(months))
+
+
 def test_trade(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     """This function checks that weekly trade sends the right parameter names and types."""
     frame = client.trade(

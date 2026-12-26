@@ -206,6 +206,10 @@ The API does not state the crop and meat units; they are the portal's
 magnitudes (French barley 2024: 9,783 thousand t on 1,808 thousand ha,
 5.41 t/ha). The tidy shape names the measure in a `measure` column.
 
+`months` takes numbers from 1 to 12 in every sector. The `sheep_goat` service
+itself wants English month names, so numbers are sent to it as names, and it
+takes names too (`months=["June", "July"]`).
+
 ### Trade
 
 `trade(flow, member_states, **filters)` reads the weekly TAXUD extra-EU

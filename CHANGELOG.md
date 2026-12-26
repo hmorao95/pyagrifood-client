@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   is accepted for it. Long extracts made by going through that list held the
   `EU+UK` average but no British prices; calls without `member_states` were
   complete.
+- `production("sheep_goat", months=6)` always returned an empty frame. This one
+  service takes English month names, according to the API's description, where
+  the others take numbers. Numbers from 1 to 12 are now sent as names; names
+  work as before. Fetch again any extract of `sheep_goat` production made with
+  numbers in `months`: it is empty.
 
 ## [0.3.0] - 2026-12-24
 
