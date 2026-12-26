@@ -68,8 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   request that fills such holes named the class as the file does, and the API
   ignores that name. It now asks for `SE`, and `pig_classes="Average S + E"`
   works everywhere. **`pigmeat` files in which the EU has fewer weeks of
-  `Average S + E` than of `E`** keep their hole: run `update_csv` once with the file's
-  first date as `start`.
+  `Average S + E` than of `E`** keep their hole: run `update_csv` once with the
+  file's first date as `start`, or on the command line, which does not use
+  `--start` for a file that exists, with a `--lookback-days` that reaches back to
+  that date.
 - `production("dairy", categories=...)` and `update_csv` with `dairy_production`
   never returned the category "Butter, incl. dehydrated butter and ghee, and
   other fats and oils derived from milk; dairy spreads", and said nothing when it
@@ -83,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   with the next update.
 - The `query` command turned a plus sign in `--params` into a space, so
   `memberStateCodes=UK,EU+UK` returned the UK only. A plus sign is now kept; type
-  a space as it is or as `%20`. A parameter given twice
+  a space as it is or as `%20`, also where a copied web address has `+` for it. A
+  parameter given twice
   (`memberStateCodes=FR&memberStateCodes=DE`) kept its last value without a
   message; it now ends in an error that shows the form with commas. Fetch again
   what such commands wrote with `--out`. `query` in Python was not affected.
@@ -99,12 +102,21 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` with a weekly dataset on the file of its monthly counterpart, or
   the reverse, mixed the two without a message: `poultry` and `poultry_monthly`,
   `beef_cuts` or `pigmeat_cuts` and their monthly versions, `dairy` and
-  `raw_milk` have the same columns. It now raises a `ValueError` that names both
-  datasets, before any request, and so does `new_observations`. The README lists
-  the datasets that cannot be told apart, such as `beef_cuts` and
-  `pigmeat_cuts`: use one file for each. **Delete a file that was updated with
-  two datasets and fetch it again**; a weekly update of such a file is not
-  refused.
+  `raw_milk` have the same columns. So do `beef_production` and
+  `dairy_production`, whose measures differ. `update_csv` now raises a
+  `ValueError` that says what the file holds, before any request, and
+  `new_observations` raises it too.
+
+  **Delete a file that was updated with two datasets and fetch it again.** A
+  weekly update of a file that already holds both weekly and monthly prices is
+  not refused; its monthly rows are those dated on the first of a month that is
+  not a Monday.
+
+  `beef_cuts` and `pigmeat_cuts` (the monthly ones too), and
+  `cereals_production` and `oilseeds_production`, still cannot be told apart, and
+  nothing stops an update that mixes them. Rows with the same date and dimensions
+  overwrite each other, and the others stand side by side. The README now says so:
+  use one file for each.
 
 ## [0.3.0] - 2026-12-24
 

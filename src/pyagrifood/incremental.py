@@ -504,7 +504,8 @@ def _check_frequency(dates: pd.Series, spec: Dataset, source: str) -> None:
     This function refuses weekly data for a monthly dataset with the same columns, and the reverse.
 
     Nothing in a tidy row names its dataset, but weeks begin on a Monday and
-    months on their first day.
+    months on their first day. Dates that fit both, such as one Monday that is
+    the first of its month, pass.
 
     Args:
         dates (pd.Series): The stored dates.
@@ -535,6 +536,36 @@ def _check_frequency(dates: pd.Series, spec: Dataset, source: str) -> None:
         f"the {spec.frequency} data of {spec.key}. Keep each dataset in a file "
         "of its own: give another path, or the dataset this one was made with. "
         "If both are in it already, delete it and fetch it again."
+    )
+    raise ValueError(msg)
+
+
+def _check_measures(stored: pd.DataFrame, spec: Dataset, source: str) -> None:
+    """
+    This function refuses production rows whose measures the dataset does not have.
+
+    ``beef_production`` and ``dairy_production`` have the same columns and
+    frequency, but one counts heads and the other fat and protein.
+
+    Args:
+        stored (pd.DataFrame): The stored rows.
+        spec (Dataset): The dataset asked for.
+        source (str): What was read, for the message.
+
+    Raises:
+        ValueError: If a measure belongs to another dataset.
+    """
+    if "measure" not in spec.dims:
+        return
+    own = [measure.column for measure in spec.measures]
+    others = sorted(set(stored["measure"].dropna()) - set(own))
+    if not others:
+        return
+    msg = (
+        f"{source} holds measures of another dataset ({', '.join(others)}): "
+        f"{spec.key} has {', '.join(own)}. Keep each dataset in a file of its "
+        "own: give another path, or the dataset this one was made with. If both "
+        "are in it already, delete it and fetch it again."
     )
     raise ValueError(msg)
 

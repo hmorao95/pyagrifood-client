@@ -110,6 +110,7 @@ from pyagrifood.incremental import (
     _begins_after,  # For dropping rows a later chunk fetches
     _check_dims,  # For refusing an extract made by an older version
     _check_frequency,  # For keeping weekly and monthly prices apart
+    _check_measures,  # For keeping beef and dairy production apart
     _held,  # For the filter values an extract holds
     _is_every,  # For a filter value that asks for everything
     _last_stored_date,  # For the last date in a stored CSV
@@ -1538,7 +1539,8 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             SchemaChangeError: If ``existing`` lacks one of the dataset's
                 dimensions (an extract made by an older version).
             ValueError: If ``existing`` holds weekly prices and ``dataset`` is
-                its monthly counterpart, or the reverse.
+                its monthly counterpart, or the reverse, or if it holds
+                measures that ``dataset`` does not have.
         """  # ruff: ignore[extraneous-docstring-exception] - raised by the helpers
         spec = _dataset(dataset)
         keys = ["date", *spec.dims]
@@ -1547,6 +1549,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         source = str(existing) if isinstance(existing, (str, Path)) else "The extract"
         _check_dims(prior.columns, spec, source)
         _check_frequency(prior["date"], spec, source)
+        _check_measures(prior, spec, source)
         new = select_new(
             fresh, prior, keys, ["value", "unit"], include_revisions=include_revisions
         )
@@ -1726,10 +1729,12 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         the file has the same bytes on every run, and a stored file with
         other columns raises ``wrapkit.incremental.SchemaChangeError``.
 
-        Use one file per dataset. The file does not name its dataset, and
-        others with the same columns, such as ``beef_cuts`` and
-        ``pigmeat_cuts``, cannot be told apart, unless one is weekly and the
-        other monthly.
+        Use one file per dataset. The file does not name its dataset.
+        ``beef_cuts`` and ``pigmeat_cuts`` (or their monthly versions), and
+        ``cereals_production`` and ``oilseeds_production``, have the same
+        columns and cannot be told apart: in one file, rows with the same date
+        and dimensions, such as minced meat of both, overwrite each other, and
+        the others stand side by side.
 
         A member state named in ``member_states`` that the file does not hold
         yet is fetched from the file's first date, and so is a new value of a
@@ -1763,7 +1768,8 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             ValueError: If the file does not exist yet and no ``start`` is
                 given, or if it holds weekly prices and ``dataset`` is their
                 monthly counterpart (``poultry`` and ``poultry_monthly``), or
-                the reverse.
+                the reverse, or if it holds measures that ``dataset`` does not
+                have (``beef_production`` and ``dairy_production``).
             SchemaChangeError: If the stored file has other columns, such as a
                 ``fruit_veg`` file made before ``period_type`` was added; the
                 file is left as it is.
@@ -1775,6 +1781,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             _check_dims(stored.columns, spec, str(path))
             if "date" in stored.columns:
                 _check_frequency(stored["date"], spec, str(path))
+            _check_measures(stored, spec, str(path))
         keys = ["date", *spec.dims]
         # An iterator would be used up before the request is built from it.
         options = {

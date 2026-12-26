@@ -719,3 +719,42 @@ def test_update_csv_refuses_the_other_frequency(
             client.new_observations(existing, asked, start="2025")
     # Its own dataset still updates it.
     assert client.update_csv(path, stored).empty
+
+
+@pytest.mark.parametrize(
+    ("stored", "asked", "measure"),
+    [
+        ("beef_production", "dairy_production", "heads"),
+        ("dairy_production", "beef_production", "production"),
+    ],
+)
+def test_update_csv_refuses_other_measures(
+    client: AgrifoodClient,
+    fake: FakeAgrifood,
+    tmp_path: Path,
+    stored: str,
+    asked: str,
+    measure: str,
+) -> None:
+    """This function checks that slaughterings and dairy volumes, whose columns are the same, do not end up in one file."""
+    path = tmp_path / "production.csv"
+    client.update_csv(path, stored, start="2025")
+    before = path.read_bytes()
+    extract = client.production(stored.removesuffix("_production"), "2025", tidy=True)
+    fake.calls.clear()
+    message = rf"another dataset \(.*{measure}.*\): {asked} has"
+    for args in ({}, {"start": "2025"}):
+        with pytest.raises(ValueError, match=message):
+            client.update_csv(path, asked, **args)
+    assert fake.calls == []
+    assert path.read_bytes() == before
+    for existing in (path, extract):
+        with pytest.raises(ValueError, match=message):
+            client.new_observations(existing, asked, start="2025")
+    assert client.update_csv(path, stored).empty
+    # A file that holds both already is refused for either dataset.
+    other = client.production(asked.removesuffix("_production"), "2025", tidy=True)
+    pd.concat([extract, other]).to_csv(path, index=False)
+    for dataset in (stored, asked):
+        with pytest.raises(ValueError, match="delete it and fetch it again"):
+            client.update_csv(path, dataset)

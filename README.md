@@ -356,9 +356,12 @@ CSV path without writing anything.
 Use one file per dataset. The file does not say which dataset it holds, and
 some have the same columns. Weekly and monthly prices (`poultry` and
 `poultry_monthly`, the cuts, `dairy` and `raw_milk`) are told apart by their
-dates, and naming the wrong one raises `ValueError`. `beef_cuts` and
-`pigmeat_cuts`, `cereals_production` and `oilseeds_production`, and
-`beef_production` and `dairy_production` are not told apart.
+dates, and `beef_production` and `dairy_production` by their measures: naming
+the wrong one raises `ValueError`. `beef_cuts` and `pigmeat_cuts` (the monthly
+ones too), and `cereals_production` and `oilseeds_production`, are **not** told
+apart, and nothing stops an update that mixes them. Rows with the same date and
+dimensions then overwrite each other (the API's own examples name minced meat for
+beef and for pigs), and the others stand side by side.
 
 Selections can grow. A member state in `member_states` that the file does not
 hold yet is fetched from the file's first date, and so is a new value of a filter
@@ -423,9 +426,10 @@ A dataset's filters are flags (`--product-codes`, `--pig-classes`,
 `--marketing-years`, ...). Arguments that take several values separate them with
 `;` or `,`. In the `--params` of `query`, where `;` and `&` separate the
 parameters, only commas do, each parameter is given once, and a space is typed as
-it is or as `%20` (`+` stays a plus sign, as in `EU+UK`). `--out` picks the
-format from the suffix (`.csv`, `.xlsx`, `.parquet`, `.json`). A failed command
-prints a one-line `Error: ...` and exits with code 1.
+it is or as `%20`. A `+` stays a plus sign, as in `EU+UK`; in text copied from a
+web address that writes spaces as `+`, change them back. `--out` picks the format
+from the suffix (`.csv`, `.xlsx`, `.parquet`, `.json`). A failed command prints a
+one-line `Error: ...` and exits with code 1.
 
 ## Logging
 
