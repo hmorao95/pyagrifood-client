@@ -50,6 +50,26 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
   **Fetch again what `query` returned for such values**: it holds more rows than
   asked for.
+- `update_csv` with `pig_classes="SE"` or, for `poultry`, `price_types="All"`
+  fetched the whole history on every run and warned that no rows had come back,
+  which was false (since 0.3.0). The API answers `SE` as `Average S + E` and
+  `All` as the price types themselves, and the update looked for the names given.
+  Both now cost one request over the look-back window, as other values do.
+  `All` still brings the whole history when the file holds one price type only.
+
+  The rows of such files are right. But the warning advised leaving the value
+  out, and **whoever did should put it back**: run `update_csv` once with
+  `price_types="All"` (or `pig_classes` with `SE`) and the file's first date as
+  `start`, or on the command line with a `--lookback-days` that reaches back to
+  it. Without `All`, retail prices came up to 13 weeks late and their revisions
+  were missed; with `E` alone, `Average S + E` stopped.
+- When `update_csv` left the EU out of a `pigmeat` file for more than 90 days and
+  then asked for it again, the class `Average S + E` kept a hole for good: the
+  request that fills such holes named the class as the file does, and the API
+  ignores that name. It now asks for `SE`, and `pig_classes="Average S + E"` works
+  everywhere. **`pigmeat` files in which the EU has fewer weeks of
+  `Average S + E` than of `E`** keep their hole: run `update_csv` once with the
+  file's first date as `start`.
 
 ## [0.3.0] - 2026-12-24
 

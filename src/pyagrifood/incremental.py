@@ -47,6 +47,14 @@ _SHOWN = 3
 # every run. One that ended earlier is asked for only once it has new rows.
 _ENDED_AFTER = pd.Timedelta(days=366)
 
+# Filter values that come back under another name: (filter, value) -> the name in
+# the rows, both in lower case.
+_ANSWERED = {("pig_classes", "se"): "average s + e"}
+
+# The value, in lower case, with which a filter asks for everything. Without the
+# filter the service answers one price type only, so the value has to be sent.
+_EVERY = {("poultry", "price_types"): "all"}
+
 # The API's parameters that take a date.
 _DATE_PARAMETERS = ("beginDate", "endDate")
 
@@ -123,30 +131,69 @@ def _filter_values(frame: pd.DataFrame, spec: Dataset) -> dict[str, pd.Series[An
     return {name: frame[col] for name, col in _filter_columns(spec).items()}
 
 
-def _asked(spec: Dataset, options: Mapping[str, Any]) -> dict[str, list[str]]:
+def _key(name: str, value: object) -> str:
+    """
+    This function returns the form in which asked and stored filter values are compared.
+
+    Args:
+        name (str): The filter.
+        value (object): A value given for it, or stored in its column.
+
+    Returns:
+        str: The value in lower case, as the rows name it (class ``SE`` is
+        stored as ``Average S + E``).
+    """
+    text = str(value).casefold()
+    return _ANSWERED.get((name, text), text)
+
+
+def _is_every(spec: Dataset, name: str, values: Iterable[str]) -> bool:
+    """
+    This function tells whether a filter asks for everything (``price_types="All"``).
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (Iterable[str]): Its values.
+
+    Returns:
+        bool: ``True`` when one of the values stands for all of them.
+    """
+    every = _EVERY.get((spec.key, name))
+    return every is not None and every in {_key(name, v) for v in values}
+
+
+def _asked(
+    spec: Dataset, options: Mapping[str, Any], held: Mapping[str, set[str]]
+) -> dict[str, list[str]]:
     """
     This function lists the values the user names for each filter of :func:`_filter_columns`.
 
     Args:
         spec (Dataset): The dataset.
         options (Mapping[str, Any]): Arguments of the dataset's method.
+        held (Mapping[str, set[str]]): The stored values, from :func:`_held`.
 
     Returns:
         dict[str, list[str]]: The values by filter, without the filters left
-        out or given empty.
+        out or given empty. One that asks for everything names no value, so it
+        is left out too; but not while the file holds fewer than two values,
+        when it may have been made without it.
     """
     asked: dict[str, list[str]] = {}
     for name in _filter_columns(spec):
         # A comma separates values, as in the request itself.
         parts = [p for v in _as_list(options.get(name)) for p in v.split(",")]
-        if parts := _as_list(parts):
-            asked[name] = _member_states(parts) if name == "member_states" else parts
+        parts = _as_list(parts)
+        if not parts or (len(held[name]) > 1 and _is_every(spec, name, parts)):
+            continue
+        asked[name] = _member_states(parts) if name == "member_states" else parts
     return asked
 
 
 def _held(frame: pd.DataFrame, spec: Dataset) -> dict[str, set[str]]:
     """
-    This function lists the filter values a tidy extract holds, in lower case.
+    This function lists the filter values a tidy extract holds, as :func:`_key` writes them.
 
     Args:
         frame (pd.DataFrame): A stored or fetched tidy extract.
@@ -157,7 +204,7 @@ def _held(frame: pd.DataFrame, spec: Dataset) -> dict[str, set[str]]:
         :func:`_filter_columns`.
     """
     return {
-        name: {str(v).casefold() for v in column.dropna().unique()}
+        name: {_key(name, v) for v in column.dropna().unique()}
         for name, column in _filter_values(frame, spec).items()
     }
 
@@ -173,8 +220,7 @@ def _split_added(
 
     Args:
         asked (Mapping[str, list[str]]): The values asked for, by filter.
-        held (Mapping[str, set[str]]): The stored values, by filter, in lower
-            case.
+        held (Mapping[str, set[str]]): The stored values, from :func:`_held`.
 
     Returns:
         tuple[list[_Added], dict[str, list[str]] | None]: The added values, and
@@ -184,7 +230,7 @@ def _split_added(
     added: list[_Added] = []
     narrowed: dict[str, list[str]] = {}
     for name, values in asked.items():
-        new = [v for v in values if v.casefold() not in held[name]]
+        new = [v for v in values if _key(name, v) not in held[name]]
         if len(new) == len(values):
             added.append(_Added(name, new, dict(narrowed)))
             return added, None
@@ -192,6 +238,29 @@ def _split_added(
             added.append(_Added(name, new, {**narrowed, name: new}))
             narrowed[name] = [v for v in values if v not in new]
     return added, narrowed
+
+
+def _absent(
+    spec: Dataset, name: str, values: Iterable[str], got: set[str]
+) -> list[str]:
+    """
+    This function lists the values of a filter for which no row came back.
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (Iterable[str]): The values asked for.
+        got (set[str]): The values in the answer, from :func:`_held`.
+
+    Returns:
+        list[str]: The values without a row. One that asks for everything has
+        rows when there are any.
+    """
+    return [
+        v
+        for v in values
+        if _key(name, v) not in got and not (got and _is_every(spec, name, [v]))
+    ]
 
 
 def _late_series(
@@ -217,8 +286,8 @@ def _late_series(
     wanted = dates.notna()
     for name, column in _filter_values(stored, spec).items():
         if name in asked:
-            folded = column.astype("string").str.casefold()
-            wanted &= folded.isin([v.casefold() for v in asked[name]])
+            keys = {v: _key(name, v) for v in column.dropna().unique()}
+            wanted &= column.map(keys).isin([_key(name, v) for v in asked[name]])
     rows = stored.assign(date=dates)[wanted].sort_values("date", ascending=False)
     last = rows.drop_duplicates([*spec.dims])
     return last[last["date"] < start]
@@ -244,8 +313,8 @@ def _late_filters(
     for name, column in _filter_values(late, spec).items():
         values = column.unique().tolist()
         if name in asked:
-            held = {str(v).casefold() for v in values}
-            narrowed[name] = [v for v in asked[name] if v.casefold() in held]
+            held = {_key(name, v) for v in values}
+            narrowed[name] = [v for v in asked[name] if _key(name, v) in held]
         elif len(values) <= _MOST and not any(pd.isna(v) or "," in v for v in values):
             narrowed[name] = values
     return narrowed

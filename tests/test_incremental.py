@@ -452,3 +452,162 @@ def test_update_csv_series_ended_years_ago(
     dairy.tables["dairy/prices"] = [*rows, *weekly("EL", "SMP", "2020-01-06", 312)]
     client.update_csv(path, "dairy", **args)
     assert counts(path) == {"FR": 51, "EL": 312}
+
+
+AVERAGE = "Average S + E"
+
+
+@pytest.fixture
+def meat(fake: FakeAgrifood, monkeypatch: pytest.MonkeyPatch) -> FakeAgrifood:
+    """
+    This function serves a year of weekly pig and poultry prices, with the two filters whose answers use other names.
+
+    ``pigClasses=SE`` is answered as ``Average S + E``, a name the filter
+    ignores; without ``priceTypes`` only selling prices come, and ``All``
+    brings every price type.
+    """
+    keep = fake._keep
+
+    def keep_named(row: dict[str, Any], query: dict[str, str]) -> bool:
+        """This function applies the class and price type filters as the API does."""
+        if "pigClass" in row and "pigClasses" in query:
+            code = "SE" if row["pigClass"] == AVERAGE else row["pigClass"]
+            if code not in query["pigClasses"].split(","):
+                return False
+        if "priceType" in row:
+            types = query.get("priceTypes", "Selling price").split(",")
+            if "All" not in types and row["priceType"] not in types:
+                return False
+        return keep(row, query)
+
+    monkeypatch.setattr(fake, "_keep", keep_named)
+    monkeypatch.setattr(
+        pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-12-31"))
+    )
+    fake.tables["pigmeat/prices"] = [
+        {**row, "pigClass": row["product"]}
+        for state, name in (("FR", "E"), ("EU", "E"), ("EU", AVERAGE))
+        for row in weekly(state, name, "2025-01-06", 51)
+    ]
+    fake.tables["poultry/prices"] = [
+        {**row, "productName": "Legs", "priceType": row["product"]}
+        for name in ("Selling price", "Retail buying prices")
+        for row in weekly("FR", name, "2025-01-06", 51)
+    ]
+    return fake
+
+
+def sent(fake: FakeAgrifood, parameter: str) -> list[tuple[str | None, str]]:
+    """This function returns one parameter and the first day of each request, then forgets them."""
+    calls = [(q.get(parameter), q["beginDate"]) for _, q in fake.calls]
+    fake.calls.clear()
+    return calls
+
+
+@pytest.mark.parametrize("classes", ["SE", "E,SE", ["E", "SE"], ["E", AVERAGE]])
+def test_update_csv_knows_class_se(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    classes: Any,
+) -> None:
+    """This function checks that class SE, stored as Average S + E, is not fetched from the first date on every run."""
+    path = tmp_path / "pigs.csv"
+    args: dict[str, Any] = {"member_states": "EU", "pig_classes": classes}
+    client.update_csv(path, "pigmeat", start="2025", **args)
+    assert counts(path, "pig_class")[AVERAGE] == 51
+    meat.calls.clear()
+    assert client.update_csv(path, "pigmeat", **args).empty
+    assert [day for _, day in sent(meat, "pigClasses")] == ["23/09/2025"]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.parametrize("classes", [None, ["E", "SE"]])
+def test_update_csv_late_average_class(
+    client: AgrifoodClient, meat: FakeAgrifood, tmp_path: Path, classes: Any
+) -> None:
+    """This function checks that the EU average is complete after months in which the EU was left out."""
+    path = tmp_path / "pigs.csv"
+    rows = meat.tables["pigmeat/prices"]
+    both: dict[str, Any] = {"member_states": ["FR", "EU"]}
+    if classes:
+        both["pig_classes"] = classes
+    meat.tables["pigmeat/prices"] = [r for r in rows if day(r) < "2025-04-01"]
+    client.update_csv(path, "pigmeat", start="2025", **both)
+    meat.tables["pigmeat/prices"] = rows
+    client.update_csv(path, "pigmeat", member_states="FR", pig_classes="E")
+    meat.calls.clear()
+    client.update_csv(path, "pigmeat", **both)
+    _, late = sent(meat, "pigClasses")
+    assert set(str(late[0]).split(",")) == {"E", "SE"}
+    assert late[1] == "31/03/2025"
+    stored = pd.read_csv(path)
+    sizes = stored.groupby(["member_state_code", "pig_class"]).size()
+    assert sizes.tolist() == [51, 51, 51]
+
+
+def test_update_csv_every_price_type(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that All asks for the window only once the file holds several price types, late ones included."""
+    path = tmp_path / "poultry.csv"
+    rows = meat.tables["poultry/prices"]
+    # Retail prices stop after 13 weeks, then come in full.
+    meat.tables["poultry/prices"] = [
+        r for r in rows if r["priceType"] == "Selling price" or day(r) < "2025-04-01"
+    ]
+    client.update_csv(path, "poultry", start="2025", price_types="All")
+    meat.tables["poultry/prices"] = rows
+    meat.calls.clear()
+    client.update_csv(path, "poultry", price_types="All")
+    assert sent(meat, "priceTypes") == [
+        ("All", "23/09/2025"),
+        ("Retail buying prices", "31/03/2025"),
+    ]
+    assert counts(path, "price_type") == {
+        "Selling price": 51,
+        "Retail buying prices": 51,
+    }
+    assert client.update_csv(path, "poultry", price_types="All").empty
+    assert sent(meat, "priceTypes") == [("All", "23/09/2025")]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_update_csv_added_price_types(
+    client: AgrifoodClient, meat: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that All, added to a file with selling prices only, brings the other types' history."""
+    path = tmp_path / "poultry.csv"
+    client.update_csv(path, "poultry", start="2025")
+    assert counts(path, "price_type") == {"Selling price": 51}
+    meat.calls.clear()
+    client.update_csv(path, "poultry", price_types="All")
+    assert sent(meat, "priceTypes") == [("All", "06/01/2025")]
+    assert counts(path, "price_type") == {
+        "Selling price": 51,
+        "Retail buying prices": 51,
+    }
+
+
+def test_update_csv_single_price_type(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that the log says what happens when All brings one price type, and nothing false."""
+    path = tmp_path / "poultry.csv"
+    meat.tables["poultry/prices"] = meat.tables["poultry/prices"][:51]
+    client.update_csv(path, "poultry", start="2025", price_types="All")
+    assert client.update_csv(path, "poultry", price_types="All").empty
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warned) == 1
+    assert "only one of the price_types came back for All" in warned[0]
+    meat.tables["poultry/prices"] = []
+    caplog.clear()
+    client.update_csv(path, "poultry", price_types="All")
+    assert "no rows came back for price_types All" in caplog.text

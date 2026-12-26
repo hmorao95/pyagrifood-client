@@ -105,10 +105,12 @@ from pyagrifood.frames import (
     _to_tidy,  # For the tidy output shape
 )
 from pyagrifood.incremental import (
+    _absent,  # For filter values without any row
     _asked,  # For the filter values an update names
     _begins_after,  # For dropping rows a later chunk fetches
     _check_dims,  # For refusing an extract made by an older version
     _held,  # For the filter values an extract holds
+    _is_every,  # For a filter value that asks for everything
     _last_stored_date,  # For the last date in a stored CSV
     _late_filters,  # For asking for late series alone
     _late_series,  # For stored series that end before the look-back window
@@ -1556,7 +1558,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         Returns:
             list[pd.DataFrame]: The tidy rows; no frame when no series is late.
         """
-        asked = _asked(spec, options)
+        asked = _asked(spec, options, _held(stored, spec))
         late, ended = _split_ended(
             _late_series(stored, spec, asked, start), recent, spec.dims, start
         )
@@ -1629,7 +1631,8 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             # an annual row is dated 1 January, before the look-back day.
             start = pd.Timestamp(year=start.year, month=1, day=1)
         origin = str(min(first, start).date())
-        added, rest = _split_added(_asked(spec, options), _held(stored, spec))
+        held = _held(stored, spec)
+        added, rest = _split_added(_asked(spec, options, held), held)
         frames: list[pd.DataFrame] = []
         for name, values, narrowed in added:
             names = ", ".join(values)
@@ -1642,7 +1645,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             )
             history = self._fetch(spec.key, {**options, **narrowed, "start": origin})
             got = _held(history, spec)[name]
-            if absent := [v for v in values if v.casefold() not in got]:
+            if absent := _absent(spec, name, values, got):
                 _log.warning(
                     "%s: no rows came back for %s %s from %s on. Until some do, "
                     "every update asks for that whole range again; leave them "
@@ -1650,6 +1653,16 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
                     spec.key,
                     name,
                     ", ".join(absent),
+                    origin,
+                )
+            elif len(got | held[name]) == 1 and _is_every(spec, name, values):
+                _log.warning(
+                    "%s: only one of the %s came back for %s from %s on. Until "
+                    "there is another, every update asks for that whole range "
+                    "again; name that one instead to avoid it",
+                    spec.key,
+                    name,
+                    names,
                     origin,
                 )
             frames.append(history)

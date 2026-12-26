@@ -618,6 +618,8 @@ _SPELLINGS: dict[tuple[str, str], dict[str, str]] = {
         for number, name in enumerate(_MONTH_NAMES, start=1)
         for text in (str(number), f"{number:02d}")
     },
+    # The answers call class SE by a name that the filter ignores.
+    ("pigmeat", "pig_classes"): {"average s + e": "SE"},
 }
 
 

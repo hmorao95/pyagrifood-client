@@ -349,7 +349,8 @@ hold yet is fetched from the file's first date, and so is a new value of a
 filter that is also a column of the file (`products` of `dairy`, `categories`
 of `beef`); the rest keeps to the look-back window, and a run that adds nothing
 makes no extra request. A state or value for which the portal has no data is
-asked for over that whole range on every run, with a warning in the log. When a
+asked for over that whole range on every run, with a warning in the log, and so
+is `price_types="All"` of `poultry` while the file holds one price type only. When a
 filter is dropped, or comes back in another form (`product_codes` of `cereals`
 come back as names), the file cannot tell which series are missing: their rows
 of the look-back window are stored and a `UserWarning` says how to add the
