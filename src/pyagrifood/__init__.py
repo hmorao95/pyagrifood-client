@@ -45,7 +45,7 @@ from pyagrifood.models import (
 )
 
 #: The package version (kept equal to pyproject.toml and CITATION.cff).
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "BASE_URL",
