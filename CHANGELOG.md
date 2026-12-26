@@ -30,23 +30,23 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   work as before. Fetch again any extract of `sheep_goat` production made with
   numbers in `months`: it is empty.
 - A day written as in the API, `start="01/09/2025"`, was read as 9 January, while
-  `13/09/2025` was read as 13 September, so a range could begin or end months
-  off without a message. The same held for `01.09.2025`, `01-09-2025`, for `end`
-  and on the command line. Such a day now raises a `ValueError` that asks for the
-  form `2025-09-01`, and so does one with a two-digit year. Days with one reading and
-  months such as `09/2025` are taken as before.
+  `13/09/2025` was read as 13 September, so a range could begin or end months off
+  without a message. The same held for `01.09.2025`, `01-09-2025`, for `end` and
+  on the command line. Such a day now raises a `ValueError` that asks for the
+  form `2025-09-01`, and so does one with a two-digit year. Days with one reading
+  and months such as `09/2025` are taken as before.
 
   **Fetch again extracts whose `start` or `end` was typed that way** with a day
   of 12 or less: they hold too many or too few periods.
 - `query` left out a parameter, without a message, when its value was a single
-  NumPy number (`table["year"].max()`), a float or a date, so the API answered
-  as if it had not been given: every year for `{"years": numpy.int64(2024)}`, the
+  NumPy number (`table["year"].max()`), a float or a date, so the API answered as
+  if it had not been given: every year for `{"years": numpy.int64(2024)}`, the
   whole history for `beginDate` and `endDate` given as dates. Numbers of any type
   are now sent, a whole float as `2024` instead of `2024.0` (which matched
   nothing in a list), and a date for `beginDate` or `endDate` goes out as
   `dd/mm/yyyy`. A value that cannot be sent, such as NaN or a date for `years`,
-  raises a `TypeError`. The filters of the other methods
-  take the same numbers, where a single one raised a `TypeError` before.
+  raises a `TypeError`. The filters of the other methods take the same numbers,
+  where a single one raised a `TypeError` before.
 
   **Fetch again what `query` returned for such values**: it holds more rows than
   asked for.
@@ -66,10 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - When `update_csv` left the EU out of a `pigmeat` file for more than 90 days and
   then asked for it again, the class `Average S + E` kept a hole for good: the
   request that fills such holes named the class as the file does, and the API
-  ignores that name. It now asks for `SE`, and `pig_classes="Average S + E"` works
-  everywhere. **`pigmeat` files in which the EU has fewer weeks of
-  `Average S + E` than of `E`** keep their hole: run `update_csv` once with the
-  file's first date as `start`.
+  ignores that name. It now asks for `SE`, and `pig_classes="Average S + E"`
+  works everywhere. **`pigmeat` files in which the EU has fewer weeks of
+  `Average S + E` than of `E`** keep their hole: run `update_csv` once with the file's
+  first date as `start`.
 - `production("dairy", categories=...)` and `update_csv` with `dairy_production`
   never returned the category "Butter, incl. dehydrated butter and ghee, and
   other fats and oils derived from milk; dairy spreads", and said nothing when it
