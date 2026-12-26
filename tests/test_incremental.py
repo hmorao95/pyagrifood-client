@@ -10,7 +10,10 @@ import pytest  # For monkeypatching and expected errors
 from wrapkit.incremental import SchemaChangeError  # For the column-change error
 
 from fakes import (
+    ACIDIFIED,  # For a dairy category without commas
+    BUTTER,  # For a dairy category with commas
     FakeAgrifood,  # For the fake service
+    dairy_rows,  # For dairy production of one category
     fruit_veg_rows,  # For weekly and monthly prices of one series
     load,  # For the fixture rows
 )
@@ -44,13 +47,16 @@ def test_update_csv_cycle(
         pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-09-30"))
     )
     path = tmp_path / "dairy.csv"
+    rows = load("dairy_prices")
+    # A week before the look-back, so that the file does not cut it short.
+    old = {**rows[1], "beginDate": "03/03/2025", "endDate": "09/03/2025"}
+    fake.tables["dairy/prices"] = [*rows, old]
     with pytest.raises(ValueError, match="give a start date"):
         client.update_csv(path, "dairy", member_states="NL")
-    created = client.update_csv(path, "dairy", start="2025-09", member_states="NL")
-    assert len(created) == 3
+    created = client.update_csv(path, "dairy", start="2025", member_states="NL")
+    assert len(created) == 4
     assert client.update_csv(path, "dairy", member_states="NL").empty
     assert fake.last()["beginDate"] == "10/06/2025"
-    rows = load("dairy_prices")
     fake.tables["dairy/prices"] = [
         {**rows[1], "price": "€570.00"},
         {
@@ -64,10 +70,10 @@ def test_update_csv_cycle(
     assert delta["value"].tolist() == [570.0, 575.0]
     assert fake.last()["beginDate"] == "09/08/2025"
     stored = pd.read_csv(path)
-    assert len(stored) == 4
+    assert len(stored) == 5
     butter = stored[stored["product"] == "BUTTER"]
-    assert butter["value"].tolist() == [570.0, 575.0]
-    assert stored["date"].iloc[0] == "2025-09-08"
+    assert butter["value"].tolist()[1:] == [570.0, 575.0]
+    assert butter["date"].tolist() == ["2025-03-03", "2025-09-08", "2025-09-15"]
 
 
 def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
@@ -452,3 +458,304 @@ def test_update_csv_series_ended_years_ago(
     dairy.tables["dairy/prices"] = [*rows, *weekly("EL", "SMP", "2020-01-06", 312)]
     client.update_csv(path, "dairy", **args)
     assert counts(path) == {"FR": 51, "EL": 312}
+
+
+AVERAGE = "Average S + E"
+
+
+@pytest.fixture
+def meat(fake: FakeAgrifood, monkeypatch: pytest.MonkeyPatch) -> FakeAgrifood:
+    """
+    This function serves a year of weekly pig and poultry prices, with the two filters whose answers use other names.
+
+    ``pigClasses=SE`` is answered as ``Average S + E``, a name the filter
+    ignores; without ``priceTypes`` only selling prices come, and ``All``
+    brings every price type.
+    """
+    keep = fake._keep
+
+    def keep_named(row: dict[str, Any], query: dict[str, str]) -> bool:
+        """This function applies the class and price type filters as the API does."""
+        if "pigClass" in row and "pigClasses" in query:
+            code = "SE" if row["pigClass"] == AVERAGE else row["pigClass"]
+            if code not in query["pigClasses"].split(","):
+                return False
+        if "priceType" in row:
+            types = query.get("priceTypes", "Selling price").split(",")
+            if "All" not in types and row["priceType"] not in types:
+                return False
+        return keep(row, query)
+
+    monkeypatch.setattr(fake, "_keep", keep_named)
+    monkeypatch.setattr(
+        pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-12-31"))
+    )
+    fake.tables["pigmeat/prices"] = [
+        {**row, "pigClass": row["product"]}
+        for state, name in (("FR", "E"), ("EU", "E"), ("EU", AVERAGE))
+        for row in weekly(state, name, "2025-01-06", 51)
+    ]
+    fake.tables["poultry/prices"] = [
+        {**row, "productName": "Legs", "priceType": row["product"]}
+        for name in ("Selling price", "Retail buying prices")
+        for row in weekly("FR", name, "2025-01-06", 51)
+    ]
+    return fake
+
+
+def sent(fake: FakeAgrifood, parameter: str) -> list[tuple[str | None, str]]:
+    """This function returns one parameter and the first day of each request, then forgets them."""
+    calls = [(q.get(parameter), q["beginDate"]) for _, q in fake.calls]
+    fake.calls.clear()
+    return calls
+
+
+@pytest.mark.parametrize("classes", ["SE", "E,SE", ["E", "SE"], ["E", AVERAGE]])
+def test_update_csv_knows_class_se(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    classes: Any,
+) -> None:
+    """This function checks that class SE, stored as Average S + E, is not fetched from the first date on every run."""
+    path = tmp_path / "pigs.csv"
+    args: dict[str, Any] = {"member_states": "EU", "pig_classes": classes}
+    client.update_csv(path, "pigmeat", start="2025", **args)
+    assert counts(path, "pig_class")[AVERAGE] == 51
+    meat.calls.clear()
+    assert client.update_csv(path, "pigmeat", **args).empty
+    assert [day for _, day in sent(meat, "pigClasses")] == ["23/09/2025"]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.parametrize("classes", [None, ["E", "SE"]])
+def test_update_csv_late_average_class(
+    client: AgrifoodClient, meat: FakeAgrifood, tmp_path: Path, classes: Any
+) -> None:
+    """This function checks that the EU average is complete after months in which the EU was left out."""
+    path = tmp_path / "pigs.csv"
+    rows = meat.tables["pigmeat/prices"]
+    both: dict[str, Any] = {"member_states": ["FR", "EU"]}
+    if classes:
+        both["pig_classes"] = classes
+    meat.tables["pigmeat/prices"] = [r for r in rows if day(r) < "2025-04-01"]
+    client.update_csv(path, "pigmeat", start="2025", **both)
+    meat.tables["pigmeat/prices"] = rows
+    client.update_csv(path, "pigmeat", member_states="FR", pig_classes="E")
+    meat.calls.clear()
+    client.update_csv(path, "pigmeat", **both)
+    _, late = sent(meat, "pigClasses")
+    assert set(str(late[0]).split(",")) == {"E", "SE"}
+    assert late[1] == "31/03/2025"
+    stored = pd.read_csv(path)
+    sizes = stored.groupby(["member_state_code", "pig_class"]).size()
+    assert sizes.tolist() == [51, 51, 51]
+
+
+def test_update_csv_every_price_type(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that All asks for the window only once the file holds several price types, late ones included."""
+    path = tmp_path / "poultry.csv"
+    rows = meat.tables["poultry/prices"]
+    # Retail prices stop after 13 weeks, then come in full.
+    meat.tables["poultry/prices"] = [
+        r for r in rows if r["priceType"] == "Selling price" or day(r) < "2025-04-01"
+    ]
+    client.update_csv(path, "poultry", start="2025", price_types="All")
+    meat.tables["poultry/prices"] = rows
+    meat.calls.clear()
+    client.update_csv(path, "poultry", price_types="All")
+    assert sent(meat, "priceTypes") == [
+        ("All", "23/09/2025"),
+        ("Retail buying prices", "31/03/2025"),
+    ]
+    assert counts(path, "price_type") == {
+        "Selling price": 51,
+        "Retail buying prices": 51,
+    }
+    assert client.update_csv(path, "poultry", price_types="All").empty
+    assert sent(meat, "priceTypes") == [("All", "23/09/2025")]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_update_csv_added_price_types(
+    client: AgrifoodClient, meat: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that All, added to a file with selling prices only, brings the other types' history."""
+    path = tmp_path / "poultry.csv"
+    client.update_csv(path, "poultry", start="2025")
+    assert counts(path, "price_type") == {"Selling price": 51}
+    meat.calls.clear()
+    client.update_csv(path, "poultry", price_types="All")
+    assert sent(meat, "priceTypes") == [("All", "06/01/2025")]
+    assert counts(path, "price_type") == {
+        "Selling price": 51,
+        "Retail buying prices": 51,
+    }
+
+
+def test_update_csv_single_price_type(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that the log says what happens when All brings one price type, and nothing false."""
+    path = tmp_path / "poultry.csv"
+    meat.tables["poultry/prices"] = meat.tables["poultry/prices"][:51]
+    client.update_csv(path, "poultry", start="2025", price_types="All")
+    assert client.update_csv(path, "poultry", price_types="All").empty
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warned) == 1
+    assert "only one of the price_types came back for All" in warned[0]
+    meat.tables["poultry/prices"] = []
+    caplog.clear()
+    client.update_csv(path, "poultry", price_types="All")
+    assert "no rows came back for price_types All" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "both", [[ACIDIFIED, BUTTER], f"{ACIDIFIED},{BUTTER}", [BUTTER.upper(), ACIDIFIED]]
+)
+def test_update_csv_category_with_commas(
+    client: AgrifoodClient,
+    fake: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    both: Any,
+) -> None:
+    """This function checks that a category whose name holds commas is stored, added and updated like any other."""
+    rows = [*dairy_rows(ACIDIFIED), *dairy_rows(BUTTER), *dairy_rows("Cream")]
+    fake.tables["dairy/production"] = [
+        {**row, "year": year} for row in rows for year in (2023, 2024, 2025)
+    ]
+    path = tmp_path / "milk.csv"
+    data = "dairy_production"
+    client.update_csv(path, data, start="2023", categories=ACIDIFIED)
+    fake.calls.clear()
+    client.update_csv(path, data, categories=both)
+    assert counts(path, "category") == {ACIDIFIED: 36, BUTTER: 36}
+    added, recent = (query for _, query in fake.calls)
+    assert added["years"].startswith("2023,2024,2025")
+    assert recent["years"].startswith("2025")
+    # Both are known now: one request over the window.
+    fake.calls.clear()
+    assert client.update_csv(path, data, categories=both).empty
+    assert [query["years"][:4] for _, query in fake.calls] == ["2025"]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    # The name of a category without data is given in the log as typed.
+    client.update_csv(path, data, categories=[BUTTER, "Ghee, plain"])
+    assert "no rows came back for categories Ghee,plain from" in caplog.text
+
+
+def test_update_csv_keeps_the_first_date(
+    client: AgrifoodClient, meat: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that the look-back does not lengthen a short file backwards, while an earlier start does."""
+    path = tmp_path / "pigs.csv"
+    client.update_csv(path, "pigmeat", start="2025-12-01", member_states="FR")
+    before = path.read_bytes()
+    meat.calls.clear()
+    assert client.update_csv(path, "pigmeat", member_states="FR").empty
+    assert [day for _, day in sent(meat, "pigClasses")] == ["01/12/2025"]
+    assert path.read_bytes() == before
+    # A member state added later begins with the file, too.
+    client.update_csv(path, "pigmeat", member_states=["FR", "EU"], lookback_days=300)
+    assert pd.read_csv(path)["date"].min() == "2025-12-01"
+    client.update_csv(path, "pigmeat", start="2025-11-03", member_states="FR")
+    assert pd.read_csv(path)["date"].min() == "2025-11-03"
+
+
+def test_update_csv_by_year_keeps_the_first_date(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks the same for a series the API serves by year."""
+    fake.tables["dairy/production"] = dairy_rows("Cream")
+    path = tmp_path / "milk.csv"
+    client.update_csv(path, "dairy_production", start="2025-10")
+    assert client.update_csv(path, "dairy_production").empty
+    assert counts(path, "category") == {"Cream": 3}
+
+
+@pytest.mark.parametrize(
+    ("stored", "asked", "holds"),
+    [
+        ("poultry", "poultry_monthly", "weekly"),
+        ("poultry_monthly", "poultry", "monthly"),
+    ],
+)
+def test_update_csv_refuses_the_other_frequency(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    stored: str,
+    asked: str,
+    holds: str,
+) -> None:
+    """This function checks that weekly and monthly prices, whose columns are the same, do not end up in one file."""
+    row = meat.tables["poultry/prices"][0]
+    meat.tables["poultry/prices/month"] = [
+        {**row, "beginDate": f"01/{month:02d}/2025", "endDate": f"28/{month:02d}/2025"}
+        for month in (10, 11)
+    ]
+    path = tmp_path / "poultry.csv"
+    client.update_csv(path, stored, start="2025")
+    before = path.read_bytes()
+    extract = client.prices(stored, "2025", tidy=True)
+    meat.calls.clear()
+    with pytest.raises(ValueError, match=f"holds {holds} data.*not the .* {asked}"):
+        client.update_csv(path, asked)
+    with pytest.raises(ValueError, match=f"holds {holds} data"):
+        client.update_csv(path, asked, start="2025")
+    assert meat.calls == []
+    assert path.read_bytes() == before
+    for existing in (path, extract):
+        with pytest.raises(ValueError, match=f"holds {holds} data"):
+            client.new_observations(existing, asked, start="2025")
+    # Its own dataset still updates it.
+    assert client.update_csv(path, stored).empty
+
+
+@pytest.mark.parametrize(
+    ("stored", "asked", "measure"),
+    [
+        ("beef_production", "dairy_production", "heads"),
+        ("dairy_production", "beef_production", "production"),
+    ],
+)
+def test_update_csv_refuses_other_measures(
+    client: AgrifoodClient,
+    fake: FakeAgrifood,
+    tmp_path: Path,
+    stored: str,
+    asked: str,
+    measure: str,
+) -> None:
+    """This function checks that slaughterings and dairy volumes, whose columns are the same, do not end up in one file."""
+    path = tmp_path / "production.csv"
+    client.update_csv(path, stored, start="2025")
+    before = path.read_bytes()
+    extract = client.production(stored.removesuffix("_production"), "2025", tidy=True)
+    fake.calls.clear()
+    message = rf"another dataset \(.*{measure}.*\): {asked} has"
+    with pytest.raises(ValueError, match=message):
+        client.update_csv(path, asked)
+    with pytest.raises(ValueError, match=message):
+        client.update_csv(path, asked, start="2025")
+    assert fake.calls == []
+    assert path.read_bytes() == before
+    for existing in (path, extract):
+        with pytest.raises(ValueError, match=message):
+            client.new_observations(existing, asked, start="2025")
+    assert client.update_csv(path, stored).empty
+    # A file that holds both already is refused for either dataset.
+    other = client.production(asked.removesuffix("_production"), "2025", tidy=True)
+    pd.concat([extract, other]).to_csv(path, index=False)
+    for dataset in (stored, asked):
+        with pytest.raises(ValueError, match="delete it and fetch it again"):
+            client.update_csv(path, dataset)

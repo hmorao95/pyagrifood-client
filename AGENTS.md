@@ -150,8 +150,12 @@ floor; CI's quality job sets `UV_PYTHON` to the same version.
 - `months` and `weeks` count in each service's own (marketing) year; some
   services take `years`, others `marketingYears` (`yyyy/yyyy`, pigmeat and
   eggs a plain year). Filters by code (`productCodes`) come back as names
-  (`productName`). Commas separate several values, so a value containing a
-  comma cannot be sent.
+  (`productName`), and pig class `SE` as `Average S + E`, which the filter does
+  not know (`_ANSWERED`, `_SPELLINGS`). Commas separate several values, so a
+  value containing a comma cannot be sent: `CodeList(commas=True)` marks a list
+  that has one, and the client then selects the rows itself.
+- According to the API's description, `sheepAndGoat/production` takes English
+  month names in `months`; the others take numbers.
 - The TAXUD trade services are slow (a code list took 18 s).
 
 Keep live exploration small and polite: a few filtered requests, one at a

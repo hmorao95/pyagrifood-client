@@ -50,6 +50,21 @@ def fruit_veg_rows() -> list[dict[str, Any]]:
     ]
 
 
+#: The one category of dairy production known to hold commas, and a semicolon.
+BUTTER = (
+    "Butter, incl. dehydrated butter and ghee, and other fats and oils derived from "
+    "milk; dairy spreads"
+)
+#: Another category of dairy production.
+ACIDIFIED = "Acidified milk (yoghurts and other)"
+
+
+def dairy_rows(category: str, months: int = 12) -> list[dict[str, Any]]:
+    """This function returns monthly dairy production of one category from January 2025 on."""
+    row = {**load("dairy_production")[1], "category": category}
+    return [{**row, "month": month} for month in range(1, months + 1)]
+
+
 class FakeAgrifood:
     """This class is an in-memory stand-in for the Agri-food services."""
 
@@ -95,4 +110,8 @@ class FakeAgrifood:
             for r in self.rows(endpoint)
             if not isinstance(r, dict) or self._keep(r, query)
         ]
+        if endpoint == "dairy/production" and "categories" in query:
+            # The service splits at every comma, those inside a name included.
+            names = query["categories"].split(",")
+            rows = [r for r in rows if r["category"] in names]
         return rows or None

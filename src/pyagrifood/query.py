@@ -7,6 +7,8 @@ Pure helpers, no HTTP.
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import math  # For spotting NaN filter values
+import re  # For spotting days that can be read two ways
+from numbers import Integral, Real  # For numbers of any type, NumPy's included
 from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 import pandas as pd  # For missing values and the day arithmetic
@@ -27,8 +29,11 @@ if TYPE_CHECKING:
 # The API's date format, both in parameters and in answers.
 _API_DATE = "%d/%m/%Y"
 
+# A day, a month and a year in figures, the year last: 01/09/2025, 1.9.2025, 01-09-25.
+_YEAR_LAST = re.compile(r"\s*(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4}|\d{2})(?!\d)")
+
 # ISO spellings the API does not use, mapped to its codes.
-_MEMBER_STATE_ALIASES = {"GR": "EL"}
+_MEMBER_STATE_ALIASES = {"GR": "EL", "GB": "UK"}
 
 
 # --------------------------------------------------------------------------- #
@@ -49,6 +54,25 @@ def _missing(value: object) -> bool:
     return isinstance(value, float) and math.isnan(value)
 
 
+def _text(value: object) -> str:
+    """
+    This function returns one filter value as text, a whole number without decimals.
+
+    pandas turns a column of years into floats when a row lacks one, and
+    ``2024.0`` would match nothing.
+
+    Args:
+        value (object): Text, a number of any type, or another value.
+
+    Returns:
+        str: Such as ``2024`` for ``2024``, ``2024.0`` and NumPy's integers.
+    """
+    if isinstance(value, Real) and not isinstance(value, Integral):
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(number)
+    return str(value).strip()
+
+
 def _as_list(values: Values) -> list[str]:
     """
     This function normalises a filter value to a list of non-empty strings.
@@ -64,8 +88,10 @@ def _as_list(values: Values) -> list[str]:
     """
     if values is None:
         return []
-    items: list[object] = [values] if isinstance(values, (str, int)) else list(values)
-    texts = [str(v).strip() for v in items if not _missing(v)]
+    items: list[object] = (
+        [values] if isinstance(values, (str, int, Real)) else list(values)
+    )
+    texts = [_text(v) for v in items if not _missing(v)]
     return [t for t in texts if t]
 
 
@@ -97,9 +123,40 @@ def _filter(values: Values, name: str) -> list[str]:
     return items
 
 
+def _joined(text: str) -> str:
+    """
+    This function rewrites the names in a text as ``a,b``, without spaces around the separators.
+
+    Args:
+        text (str): Names separated by ``,`` or ``;``.
+
+    Returns:
+        str: The text for comparing names that may hold separators themselves.
+    """
+    return ",".join(p.strip() for p in re.split(r"[,;]", text) if p.strip())
+
+
+def _find(name: str, text: str) -> re.Match[str] | None:
+    """
+    This function finds a name between two separators of a text, in any letter case.
+
+    Args:
+        name (str): The name; it may hold separators itself.
+        text (str): Names separated by ``,`` or ``;``.
+
+    Returns:
+        re.Match[str] | None: Its place in ``f",{_joined(text)},"``.
+    """
+    name = re.escape(f",{_joined(name)},")
+    return re.search(name, f",{_joined(text)},", re.IGNORECASE)
+
+
 def _member_states(values: Values) -> list[str]:
     """
-    This function normalises member-state codes: upper case, ``GR`` as ``EL``.
+    This function normalises member-state codes: upper case, ``GR`` as ``EL``, ``GB`` as ``UK``.
+
+    A comma separates codes, as in the request itself, so each one in a text
+    such as ``"GR,FR"`` is normalised.
 
     Args:
         values (Values): One code or several.
@@ -108,7 +165,8 @@ def _member_states(values: Values) -> list[str]:
         list[str]: The codes as the API spells them (see :func:`_filter`
         for an empty filter).
     """
-    codes = (v.upper() for v in _filter(values, "member_states"))
+    parts = [part for v in _as_list(values) for part in v.upper().split(",")]
+    codes = _filter(None if values is None else parts, "member_states")
     return [_MEMBER_STATE_ALIASES.get(c, c) for c in codes]
 
 
@@ -123,6 +181,35 @@ def _blank(bound: Bound) -> bool:
         bool: ``True`` for ``None`` or blank text.
     """
     return bound is None or not str(bound).strip()
+
+
+def _label(bound: Bound) -> str:
+    """
+    This function returns a period bound as text, refusing a day that can be read two ways.
+
+    ``01/09/2025`` is 1 September to the API and 9 January to pandas, which
+    reads the month first when it can and the day first when it cannot.
+
+    Args:
+        bound (Bound): The bound.
+
+    Returns:
+        str: The bound as text.
+
+    Raises:
+        ValueError: For a day whose month is unclear, or with a two-digit year.
+    """
+    label = str(bound)
+    if match := _YEAR_LAST.match(label):
+        figures = {int(match[1]), int(match[2])}
+        both_months = len(figures) > 1 and max(figures) <= 12  # ruff: ignore[magic-value-comparison] - months of a year
+        if both_months or len(match[3]) == 2:  # ruff: ignore[magic-value-comparison] - a year without its century
+            msg = (
+                f"{label!r} can be read day first or month first: write the day "
+                "as year-month-day, such as 2025-09-30."
+            )
+            raise ValueError(msg)
+    return label
 
 
 def _bounds(start: Bound, end: Bound) -> tuple[pd.Timestamp, pd.Timestamp] | None:
@@ -142,19 +229,20 @@ def _bounds(start: Bound, end: Bound) -> tuple[pd.Timestamp, pd.Timestamp] | Non
         or ``None`` when no ``start`` is given.
 
     Raises:
-        ValueError: For ``end`` without ``start``, an unparsable bound or
-            ``start`` after ``end``.
+        ValueError: For ``end`` without ``start``, an unparsable bound, a day
+            such as ``01/09/2025`` (see :func:`_label`) or ``start`` after
+            ``end``.
     """
     if _blank(start):
         if not _blank(end):
             msg = "Give a start with the end (or neither)."
             raise ValueError(msg)
         return None
-    low = period_start(str(start)).normalize()
+    low = period_start(_label(start)).normalize()
     if _blank(end):
         high = pd.Timestamp.today().normalize()
     else:
-        label = str(end)
+        label = _label(end)
         stop = period_end(label)
         # A year, quarter or month ends just before the next one starts.
         high = (stop - pd.Timedelta(days=1)) if stop != period_start(label) else stop

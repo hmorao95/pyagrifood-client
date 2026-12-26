@@ -11,7 +11,12 @@ import pandas as pd  # For reading back the updated CSV
 import pytest  # For fixtures and monkeypatching
 from wrapkit.incremental import SchemaChangeError  # For the refused header-only file
 
-from fakes import FakeAgrifood  # For the fake Agri-food service
+from fakes import (
+    ACIDIFIED,  # For a dairy category without commas
+    BUTTER,  # For a dairy category with commas
+    FakeAgrifood,  # For the fake Agri-food service
+    dairy_rows,  # For dairy production of one category
+)
 from pyagrifood import AgrifoodClient  # For the client type hint
 from pyagrifood import cli as cli_module  # For the CLI facade and helpers
 
@@ -138,6 +143,65 @@ def test_cli_production_trade_query(cli: Any, fake: FakeAgrifood) -> None:
     )
     assert "organic_price" in text
     assert fake.last() == {"years": "2021", "memberStateCodes": "FR"}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (BUTTER, {BUTTER}),
+        (f"{ACIDIFIED};{BUTTER}", {ACIDIFIED, BUTTER}),
+        ("Cream;Drinking milk", {"Cream", "Drinking milk"}),
+        ("Cream,Drinking milk", {"Cream", "Drinking milk"}),
+        ("Cream", {"Cream"}),
+    ],
+)
+def test_cli_category_with_commas(
+    cli: Any, fake: FakeAgrifood, text: str, expected: set[str]
+) -> None:
+    """This function checks that a category whose name holds commas and a semicolon arrives whole."""
+    fake.tables["dairy/production"] = [
+        row
+        for category in (BUTTER, ACIDIFIED, "Cream", "Drinking milk")
+        for row in dairy_rows(category, 1)
+        if category in expected or text != "Cream"
+    ]
+    flags = ["--start", "2025", "--categories", text]
+    status = fire.Fire(
+        cli, command=["production", "dairy", *flags, "--out", "milk.csv"]
+    )
+    assert status.startswith(f"Wrote {len(expected)} rows")
+    assert set(pd.read_csv(Path("outputs") / "milk.csv")["category"]) == expected
+    fire.Fire(cli, command=["update-csv", "tidy.csv", "dairy-production", *flags])
+    assert set(pd.read_csv(Path("outputs") / "tidy.csv")["category"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "sent"),
+    [
+        ("memberStateCodes=EU+UK", {"memberStateCodes": "EU+UK"}),
+        ("memberStateCodes=EU%2BUK", {"memberStateCodes": "EU+UK"}),
+        (
+            "memberStateCodes=UK,EU+UK;crops=Soft wheat&years=2024",
+            {"memberStateCodes": "UK,EU+UK", "crops": "Soft wheat", "years": "2024"},
+        ),
+        ("crops=Soft%20wheat", {"crops": "Soft wheat"}),
+    ],
+)
+def test_cli_query_plus_sign(
+    cli: Any, fake: FakeAgrifood, text: str, sent: dict[str, str]
+) -> None:
+    """This function checks that a plus sign in a parameter, as in the code EU+UK, stays one."""
+    fake.tables["organic/prices"] = []
+    fire.Fire(cli, command=["query", "organic/prices", "--params", text])
+    assert fake.last() == sent
+
+
+def test_cli_query_repeated_name(cli: Any, fake: FakeAgrifood) -> None:
+    """This function checks that a parameter given twice is refused, not cut to its last value."""
+    text = "memberStateCodes=FR&years=2024&memberStateCodes=DE"
+    with pytest.raises(ValueError, match="memberStateCodes is given more than once"):
+        fire.Fire(cli, command=["query", "organic/prices", "--params", text])
+    assert fake.calls == []
 
 
 def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:

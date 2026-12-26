@@ -96,6 +96,7 @@ from pyagrifood.datasets import (
     DATASETS,  # For the dataset registry
     MEMBER_STATES,  # For the member-state listing
     _dataset,  # For looking up a dataset
+    _spelled,  # For filter values as a service spells them
 )
 from pyagrifood.frames import (
     _frame,  # For building frames from answers
@@ -104,10 +105,14 @@ from pyagrifood.frames import (
     _to_tidy,  # For the tidy output shape
 )
 from pyagrifood.incremental import (
+    _absent,  # For filter values without any row
     _asked,  # For the filter values an update names
     _begins_after,  # For dropping rows a later chunk fetches
     _check_dims,  # For refusing an extract made by an older version
+    _check_frequency,  # For keeping weekly and monthly prices apart
+    _check_measures,  # For keeping beef and dairy production apart
     _held,  # For the filter values an extract holds
+    _is_every,  # For a filter value that asks for everything
     _last_stored_date,  # For the last date in a stored CSV
     _late_filters,  # For asking for late series alone
     _late_series,  # For stored series that end before the look-back window
@@ -123,6 +128,7 @@ from pyagrifood.query import (
     _as_list,  # For filter values as lists
     _bounds,  # For the inclusive date bounds
     _filter,  # For checking a filter value
+    _find,  # For finding a name that may hold commas
     _member_states,  # For normalising member-state codes
     _year_chunks,  # For splitting a range into year chunks
 )
@@ -440,22 +446,25 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         ``oliveOil/production`` (``granularity`` is required),
         ``rice/production``, ``sugar/production``, ``cmefIndicators/values``,
         ``indicators/pmef/values``, and every code list. Several values are
-        separated by commas; dates are ``dd/mm/yyyy``. Columns come back in
+        separated by commas. The API's dates are ``dd/mm/yyyy``: a ``date`` or
+        ``Timestamp`` is sent that way, a text as it is. Columns come back in
         snake_case and values as the API sends them; a list of plain values
         becomes one ``value`` column.
 
         Args:
             endpoint (str): The service path, e.g. ``"organic/prices"``.
             params (Mapping[str, object] | None): Parameters such as
-                ``{"years": 2024, "memberStateCodes": ["FR", "DE"]}``;
-                ``None`` values are skipped.
+                ``{"years": 2024, "memberStateCodes": ["FR", "DE"]}``:
+                text and numbers (NumPy's too), one or several, and dates for
+                ``beginDate`` and ``endDate``. ``None`` values are skipped; any
+                other value raises ``TypeError``.
 
         Returns:
             pd.DataFrame: The rows (empty when nothing matched).
         """
         name = _endpoint(endpoint)
         pairs = [
-            (str(k), ",".join(_as_list(_values(v))))
+            (str(k), ",".join(_as_list(_values(v, str(k)))))
             for k, v in (params or {}).items()
             if v is not None
         ]
@@ -480,7 +489,13 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             ``title``, ``frequency``, ``filters`` and ``code_lists`` (both
             comma-separated); ``member_states`` says whether the dataset
             takes member-state codes.
+
+        Raises:
+            ValueError: For another ``kind``.
         """
+        if kind not in {None, "prices", "production"}:
+            msg = f"Unknown kind {kind!r}: use prices or production."
+            raise ValueError(msg)
         rows = [
             {
                 "key": d.key,
@@ -504,8 +519,10 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         This method lists the member-state codes the API uses.
 
         Returns:
-            pd.DataFrame: ``code`` and ``name``; Greece is ``EL`` (``GR`` is
-            accepted as a filter too) and ``EU``/``EU+UK`` are aggregates.
+            pd.DataFrame: ``code`` and ``name``; Greece is ``EL`` and the
+            United Kingdom, with rows up to 1 February 2020, ``UK`` (``GR`` and
+            ``GB`` are accepted as filters too), and ``EU``/``EU+UK`` are
+            aggregates.
         """
         return pd.DataFrame(
             {"code": list(MEMBER_STATES), "name": list(MEMBER_STATES.values())}
@@ -585,7 +602,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
                 raise ValueError(msg)
         for name, api in spec.filters:
             if values := _filter(filters.get(name), name):
-                params.append((api, ",".join(values)))
+                params.append((api, ",".join(_spelled(spec, name, values))))
         return params
 
     def _rows(
@@ -655,6 +672,14 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         bounds = _bounds(start, end)
         if bounds is not None and spec.period == "years" and "years" not in options:
             options["years"] = list(range(bounds[0].year, bounds[1].year + 1))
+        # Values that the API cannot be asked for: {column: text that names them}.
+        chosen: dict[str, str] = {}
+        for name, codes in spec.codes:
+            if codes.commas and name in options:
+                options[name] = values = _filter(options[name], name)
+                if any(re.search(r"[,;]", v) for v in values):
+                    chosen[codes.column] = ",".join(values)
+                    del options[name]
         params = self._params(spec, member_states, options)
         rows = (
             self._rows(spec, params, bounds)
@@ -662,6 +687,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             else list(self._request(spec.endpoint, params) or [])
         )
         frame = _series_frame(rows, spec)
+        for column, text in chosen.items():
+            wanted = [v for v in frame[column].dropna().unique() if _find(v, text)]
+            frame = frame[frame[column].isin(wanted)].reset_index(drop=True)
         if bounds is not None and spec.period != "dates":
             inside = frame["date"].between(bounds[0], bounds[1])
             frame = frame[inside].reset_index(drop=True)
@@ -712,7 +740,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         a weekly price is returned when its whole week lies inside, so
         ``end="2024"`` stops at the last week that ends by 31 December. No
         ``end`` means today; with no ``start`` either, the whole history (or
-        what the period filters select) is fetched. The filters are the
+        what the period filters select) is fetched. A day is written
+        ``2024-06-15``; one that can be read two ways (``05/06/2024``) raises
+        ``ValueError``. The filters are the
         dataset's (see :meth:`datasets`), several values as a list or a
         comma-separated string, e.g. ``product_codes=["BLTPAN", "MAI"]``;
         ``codes(dataset, filter)`` lists their values. ``weeks`` and
@@ -809,7 +839,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             **filters (Values): The dataset's filters: ``crops``,
                 ``categories``, ``animals``, ``meats``, ``items``,
                 ``crop_type`` (``protein`` or ``oilseeds``), ``years``,
-                ``months``.
+                ``months`` (1 to 12; for ``sheep_goat`` also English names).
+                A category of ``dairy`` may hold commas; the rows are then
+                selected here, since the API cannot be asked for it.
 
         Returns:
             pd.DataFrame | pl.DataFrame: The production rows.
@@ -1506,13 +1538,18 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         Raises:
             SchemaChangeError: If ``existing`` lacks one of the dataset's
                 dimensions (an extract made by an older version).
-        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check_dims
+            ValueError: If ``existing`` holds weekly prices and ``dataset`` is
+                its monthly counterpart, or the reverse, or if it holds
+                measures that ``dataset`` does not have.
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by the helpers
         spec = _dataset(dataset)
         keys = ["date", *spec.dims]
         fresh = self._fetch(spec.key, {**kwargs, "tidy": True})
         prior = read_existing(existing, fresh, ["value"])
         source = str(existing) if isinstance(existing, (str, Path)) else "The extract"
         _check_dims(prior.columns, spec, source)
+        _check_frequency(prior["date"], spec, source)
+        _check_measures(prior, spec, source)
         new = select_new(
             fresh, prior, keys, ["value", "unit"], include_revisions=include_revisions
         )
@@ -1548,7 +1585,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         Returns:
             list[pd.DataFrame]: The tidy rows; no frame when no series is late.
         """
-        asked = _asked(spec, options)
+        asked = _asked(spec, options, _held(stored, spec))
         late, ended = _split_ended(
             _late_series(stored, spec, asked, start), recent, spec.dims, start
         )
@@ -1597,9 +1634,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
         Filter values the file does not hold are fetched from its first stored
         date, one request range per filter that has any; the rest of the
-        selection from ``lookback_days`` before the last stored date, and the
-        series that end before that day from their own last date (see
-        :meth:`_fetch_late`).
+        selection from ``lookback_days`` before the last stored date, but not
+        from before the first one, and the series that end before that day from
+        their own last date (see :meth:`_fetch_late`).
 
         Args:
             path (Path): The stored CSV.
@@ -1620,8 +1657,11 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             # The API is asked for whole years, so compare all their rows:
             # an annual row is dated 1 January, before the look-back day.
             start = pd.Timestamp(year=start.year, month=1, day=1)
-        origin = str(min(first, start).date())
-        added, rest = _split_added(_asked(spec, options), _held(stored, spec))
+        # The file begins where its first run began; only a start changes that.
+        start = max(first, start)
+        origin = str(first.date())
+        held = _held(stored, spec)
+        added, rest = _split_added(_asked(spec, options, held), held)
         frames: list[pd.DataFrame] = []
         for name, values, narrowed in added:
             names = ", ".join(values)
@@ -1634,7 +1674,7 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             )
             history = self._fetch(spec.key, {**options, **narrowed, "start": origin})
             got = _held(history, spec)[name]
-            if absent := [v for v in values if v.casefold() not in got]:
+            if absent := _absent(spec, name, values, got):
                 _log.warning(
                     "%s: no rows came back for %s %s from %s on. Until some do, "
                     "every update asks for that whole range again; leave them "
@@ -1642,6 +1682,16 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
                     spec.key,
                     name,
                     ", ".join(absent),
+                    origin,
+                )
+            elif len(got | held[name]) == 1 and _is_every(spec, name, values):
+                _log.warning(
+                    "%s: only one of the %s came back for %s from %s on. Until "
+                    "there is another, every update asks for that whole range "
+                    "again; name that one instead to avoid it",
+                    spec.key,
+                    name,
+                    names,
                     origin,
                 )
             frames.append(history)
@@ -1671,12 +1721,20 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         from ``start`` is written. Later runs re-fetch only from
         ``lookback_days`` before the last stored date (member states revise
         recent prices; a series the API serves by year re-fetches from
-        1 January of that day's year), then upsert on ``date`` and the
+        1 January of that day's year), and never from before the file's first
+        date, then upsert on ``date`` and the
         dataset's dimensions: new rows are appended and changed values
         overwrite stale ones; stored history is kept. The update is wrapkit's
         ``update_frame``: rows are sorted by the dimensions, then ``date``,
         the file has the same bytes on every run, and a stored file with
         other columns raises ``wrapkit.incremental.SchemaChangeError``.
+
+        Use one file per dataset. The file does not name its dataset.
+        ``beef_cuts`` and ``pigmeat_cuts`` (or their monthly versions), and
+        ``cereals_production`` and ``oilseeds_production``, have the same
+        columns and cannot be told apart: in one file, rows with the same date
+        and dimensions, such as minced meat of both, overwrite each other, and
+        the others stand side by side.
 
         A member state named in ``member_states`` that the file does not hold
         yet is fetched from the file's first date, and so is a new value of a
@@ -1699,14 +1757,19 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             lookback_days (int): Days re-fetched before the last stored date.
             **kwargs (Any): Arguments of :meth:`prices` or :meth:`production`
                 (``member_states`` and the filters). ``start`` is needed on
-                the first run; given later, it overrides the look-back.
+                the first run; given later, it overrides the look-back, and
+                one before the file's first date lengthens the file.
 
         Returns:
             pd.DataFrame: The rows newly added or revised; empty when the file
             was already up to date.
 
         Raises:
-            ValueError: If the file does not exist yet and no ``start`` is given.
+            ValueError: If the file does not exist yet and no ``start`` is
+                given, or if it holds weekly prices and ``dataset`` is their
+                monthly counterpart (``poultry`` and ``poultry_monthly``), or
+                the reverse, or if it holds measures that ``dataset`` does not
+                have (``beef_production`` and ``dairy_production``).
             SchemaChangeError: If the stored file has other columns, such as a
                 ``fruit_veg`` file made before ``period_type`` was added; the
                 file is left as it is.
@@ -1714,7 +1777,11 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         path = Path(path)
         spec = _dataset(dataset)
         if path.exists() and path.stat().st_size:
-            _check_dims(pd.read_csv(path, nrows=0).columns, spec, str(path))
+            stored = pd.read_csv(path, dtype=str)
+            _check_dims(stored.columns, spec, str(path))
+            if "date" in stored.columns:
+                _check_frequency(stored["date"], spec, str(path))
+            _check_measures(stored, spec, str(path))
         keys = ["date", *spec.dims]
         # An iterator would be used up before the request is built from it.
         options = {

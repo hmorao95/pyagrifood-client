@@ -44,10 +44,14 @@ class CodeList:
     Attributes:
         endpoint (str): The service below :data:`BASE_URL`.
         column (str): Column name used when the service answers plain strings.
+        commas (bool): Whether a value of the list holds commas. The API
+            separates several values at commas, so it cannot be asked for such
+            a value: the client leaves the filter out and selects the rows.
     """
 
     endpoint: str
     column: str
+    commas: bool = False
 
 
 @dataclass(frozen=True)

@@ -6,8 +6,10 @@ Pure helpers, no HTTP.
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import datetime as dt  # For dates given as parameters
 import warnings  # For telling the user that a series' history is missing
 from collections.abc import Iterable  # For telling one filter value from several
+from numbers import Real  # For numbers of any type, NumPy's included
 from typing import TYPE_CHECKING, Any, NamedTuple  # For type-only imports and records
 
 import pandas as pd  # For reading the stored CSV's dates
@@ -16,15 +18,21 @@ from wrapkit.incremental import (
     key_strings,  # For comparing stored and fetched series
 )
 
+from pyagrifood.datasets import (
+    DATASETS,  # For datasets with the same columns
+)
 from pyagrifood.query import (
     _API_DATE,  # For the API date format
     _as_list,  # For filter values as lists
+    _find,  # For finding a value that may hold commas
+    _joined,  # For one spelling of the separators
     _member_states,  # For normalising member-state codes
+    _missing,  # For missing parameter values
+    _text,  # For numbers as the API reads them
 )
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt  # For the date bound type alias
     from collections.abc import Mapping, Sequence  # For record and key type hints
     from pathlib import Path  # For the CSV path type hint
 
@@ -43,6 +51,17 @@ _SHOWN = 3
 # How long before the look-back window a series may end and still be asked for on
 # every run. One that ended earlier is asked for only once it has new rows.
 _ENDED_AFTER = pd.Timedelta(days=366)
+
+# Filter values that come back under another name: (filter, value) -> the name in
+# the rows, both in lower case.
+_ANSWERED = {("pig_classes", "se"): "average s + e"}
+
+# The value, in lower case, with which a filter asks for everything. Without the
+# filter the service answers one price type only, so the value has to be sent.
+_EVERY = {("poultry", "price_types"): "all"}
+
+# The API's parameters that take a date.
+_DATE_PARAMETERS = ("beginDate", "endDate")
 
 # How many values of a filter the user left out one request may name.
 _MOST = 100
@@ -117,30 +136,98 @@ def _filter_values(frame: pd.DataFrame, spec: Dataset) -> dict[str, pd.Series[An
     return {name: frame[col] for name, col in _filter_columns(spec).items()}
 
 
-def _asked(spec: Dataset, options: Mapping[str, Any]) -> dict[str, list[str]]:
+def _key(name: str, value: object) -> str:
+    """
+    This function returns the form in which asked and stored filter values are compared.
+
+    Args:
+        name (str): The filter.
+        value (object): A value given for it, or stored in its column.
+
+    Returns:
+        str: The value in lower case, as the rows name it (class ``SE`` is
+        stored as ``Average S + E``), with one spelling of the separators in it.
+    """
+    text = _joined(str(value)).casefold()
+    return _ANSWERED.get((name, text), text)
+
+
+def _split_names(
+    spec: Dataset, name: str, values: Iterable[str], held: Iterable[str]
+) -> list[str]:
+    """
+    This function splits the text of a filter into the values it names.
+
+    A comma separates values, as in the request itself. Where a value may hold
+    commas itself (``categories`` of ``dairy_production``), the known values are
+    looked for first, and the rest stays together, since only the answer tells
+    how many values it names.
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (Iterable[str]): What was given for it.
+        held (Iterable[str]): The known values, from :func:`_held`.
+
+    Returns:
+        list[str]: The values.
+    """
+    if name not in {n for n, codes in spec.codes if codes.commas}:
+        return _as_list(part for value in values for part in value.split(","))
+    found: list[str] = []
+    rest = ",".join(values)
+    for known in sorted(held, key=len, reverse=True):
+        if match := _find(known, rest):
+            found.append(match[0].strip(","))
+            rest = f"{match.string[: match.start()]},{match.string[match.end() :]}"
+    return _as_list([*found, _joined(rest)])
+
+
+def _is_every(spec: Dataset, name: str, values: Iterable[str]) -> bool:
+    """
+    This function tells whether a filter asks for everything (``price_types="All"``).
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (Iterable[str]): Its values.
+
+    Returns:
+        bool: ``True`` when one of the values stands for all of them.
+    """
+    every = _EVERY.get((spec.key, name))
+    return every is not None and every in {_key(name, v) for v in values}
+
+
+def _asked(
+    spec: Dataset, options: Mapping[str, Any], held: Mapping[str, set[str]]
+) -> dict[str, list[str]]:
     """
     This function lists the values the user names for each filter of :func:`_filter_columns`.
 
     Args:
         spec (Dataset): The dataset.
         options (Mapping[str, Any]): Arguments of the dataset's method.
+        held (Mapping[str, set[str]]): The stored values, from :func:`_held`.
 
     Returns:
         dict[str, list[str]]: The values by filter, without the filters left
-        out or given empty.
+        out or given empty. One that asks for everything names no value, so it
+        is left out too; but not while the file holds fewer than two values,
+        when it may have been made without it.
     """
     asked: dict[str, list[str]] = {}
     for name in _filter_columns(spec):
-        # A comma separates values, as in the request itself.
-        parts = [p for v in _as_list(options.get(name)) for p in v.split(",")]
-        if parts := _as_list(parts):
-            asked[name] = _member_states(parts) if name == "member_states" else parts
+        parts = _split_names(spec, name, _as_list(options.get(name)), held[name])
+        if not parts or (len(held[name]) > 1 and _is_every(spec, name, parts)):
+            continue
+        asked[name] = _member_states(parts) if name == "member_states" else parts
     return asked
 
 
 def _held(frame: pd.DataFrame, spec: Dataset) -> dict[str, set[str]]:
     """
-    This function lists the filter values a tidy extract holds, in lower case.
+    This function lists the filter values a tidy extract holds, as :func:`_key` writes them.
 
     Args:
         frame (pd.DataFrame): A stored or fetched tidy extract.
@@ -151,7 +238,7 @@ def _held(frame: pd.DataFrame, spec: Dataset) -> dict[str, set[str]]:
         :func:`_filter_columns`.
     """
     return {
-        name: {str(v).casefold() for v in column.dropna().unique()}
+        name: {_key(name, v) for v in column.dropna().unique()}
         for name, column in _filter_values(frame, spec).items()
     }
 
@@ -167,8 +254,7 @@ def _split_added(
 
     Args:
         asked (Mapping[str, list[str]]): The values asked for, by filter.
-        held (Mapping[str, set[str]]): The stored values, by filter, in lower
-            case.
+        held (Mapping[str, set[str]]): The stored values, from :func:`_held`.
 
     Returns:
         tuple[list[_Added], dict[str, list[str]] | None]: The added values, and
@@ -178,7 +264,7 @@ def _split_added(
     added: list[_Added] = []
     narrowed: dict[str, list[str]] = {}
     for name, values in asked.items():
-        new = [v for v in values if v.casefold() not in held[name]]
+        new = [v for v in values if _key(name, v) not in held[name]]
         if len(new) == len(values):
             added.append(_Added(name, new, dict(narrowed)))
             return added, None
@@ -186,6 +272,29 @@ def _split_added(
             added.append(_Added(name, new, {**narrowed, name: new}))
             narrowed[name] = [v for v in values if v not in new]
     return added, narrowed
+
+
+def _absent(
+    spec: Dataset, name: str, values: Iterable[str], got: set[str]
+) -> list[str]:
+    """
+    This function lists the values of a filter for which no row came back.
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (Iterable[str]): The values asked for.
+        got (set[str]): The values in the answer, from :func:`_held`.
+
+    Returns:
+        list[str]: The values without a row. One that asks for everything has
+        rows when there are any.
+    """
+    return [
+        v
+        for v in _split_names(spec, name, values, got)
+        if _key(name, v) not in got and not (got and _is_every(spec, name, [v]))
+    ]
 
 
 def _late_series(
@@ -211,8 +320,8 @@ def _late_series(
     wanted = dates.notna()
     for name, column in _filter_values(stored, spec).items():
         if name in asked:
-            folded = column.astype("string").str.casefold()
-            wanted &= folded.isin([v.casefold() for v in asked[name]])
+            keys = {v: _key(name, v) for v in column.dropna().unique()}
+            wanted &= column.map(keys).isin([_key(name, v) for v in asked[name]])
     rows = stored.assign(date=dates)[wanted].sort_values("date", ascending=False)
     last = rows.drop_duplicates([*spec.dims])
     return last[last["date"] < start]
@@ -238,8 +347,8 @@ def _late_filters(
     for name, column in _filter_values(late, spec).items():
         values = column.unique().tolist()
         if name in asked:
-            held = {str(v).casefold() for v in values}
-            narrowed[name] = [v for v in asked[name] if v.casefold() in held]
+            held = {_key(name, v) for v in values}
+            narrowed[name] = [v for v in asked[name] if _key(name, v) in held]
         elif len(values) <= _MOST and not any(pd.isna(v) or "," in v for v in values):
             narrowed[name] = values
     return narrowed
@@ -390,24 +499,129 @@ def _check_dims(columns: Iterable[object], spec: Dataset, source: str) -> None:
         raise SchemaChangeError(msg)
 
 
-def _values(value: object) -> Values:
+def _check_frequency(dates: pd.Series, spec: Dataset, source: str) -> None:
     """
-    This function narrows an arbitrary filter value to :data:`Values` for the type checkers.
+    This function refuses weekly data for a monthly dataset with the same columns, and the reverse.
 
-    Text and numbers pass as one value, other iterables as several, and
-    anything else (``None`` included) as nothing.
+    Nothing in a tidy row names its dataset, but weeks begin on a Monday and
+    months on their first day. Dates that fit both, such as one Monday that is
+    the first of its month, pass.
 
     Args:
-        value (object): A filter value from a caller or the CLI.
+        dates (pd.Series): The stored dates.
+        spec (Dataset): The dataset asked for.
+        source (str): What was read, for the message.
+
+    Raises:
+        ValueError: If the dates belong to a dataset of the other frequency.
+    """
+    others = [
+        other
+        for other in DATASETS.values()
+        if (other.kind, other.dims) == (spec.kind, spec.dims)
+        and other.frequency != spec.frequency
+    ]
+    if not others:
+        return
+    days = pd.to_datetime(dates.dropna(), format="ISO8601")
+    months = bool((days.dt.day == 1).all())
+    # A few chosen weeks may all begin on the first of a month, but on Mondays.
+    mondays = bool((days.dt.day_of_week == 0).all())
+    wrong = not months if spec.frequency == "monthly" else months and not mondays
+    if not wrong:
+        return
+    msg = (
+        f"{source} holds {others[0].frequency} data "
+        f"({' or '.join(other.key for other in others)}), not "
+        f"the {spec.frequency} data of {spec.key}. Keep each dataset in a file "
+        "of its own: give another path, or the dataset this one was made with. "
+        "If both are in it already, delete it and fetch it again."
+    )
+    raise ValueError(msg)
+
+
+def _check_measures(stored: pd.DataFrame, spec: Dataset, source: str) -> None:
+    """
+    This function refuses production rows whose measures the dataset does not have.
+
+    ``beef_production`` and ``dairy_production`` have the same columns and
+    frequency, but one counts heads and the other fat and protein.
+
+    Args:
+        stored (pd.DataFrame): The stored rows.
+        spec (Dataset): The dataset asked for.
+        source (str): What was read, for the message.
+
+    Raises:
+        ValueError: If a measure belongs to another dataset.
+    """
+    if "measure" not in spec.dims:
+        return
+    own = [measure.column for measure in spec.measures]
+    others = sorted(set(stored["measure"].dropna()) - set(own))
+    if not others:
+        return
+    msg = (
+        f"{source} holds measures of another dataset ({', '.join(others)}): "
+        f"{spec.key} has {', '.join(own)}. Keep each dataset in a file of its "
+        "own: give another path, or the dataset this one was made with. If both "
+        "are in it already, delete it and fetch it again."
+    )
+    raise ValueError(msg)
+
+
+def _plain(value: object, name: str) -> str | int:
+    """
+    This function returns one parameter value in a form the API reads.
+
+    Args:
+        value (object): Text, a number, or a date for a parameter that takes one.
+        name (str): The parameter.
 
     Returns:
-        Values: The same value, typed.
+        str | int: Text and Python integers as they are, other numbers as
+        text, and a date as ``dd/mm/yyyy``.
+
+    Raises:
+        TypeError: For any other value, a missing one included.
     """
     if isinstance(value, (str, int)):
         return value
-    if isinstance(value, Iterable):
-        return [v if isinstance(v, (str, int)) else str(v) for v in value]
-    return None
+    if not _missing(value):
+        if isinstance(value, dt.date) and name in _DATE_PARAMETERS:
+            return value.strftime(_API_DATE)
+        if isinstance(value, Real):
+            return _text(value)
+    msg = (
+        f"{name} cannot be {value!r}: give text or a number, or a list of them, "
+        f"and a date only for {' and '.join(_DATE_PARAMETERS)} (None leaves a "
+        "parameter out)."
+    )
+    raise TypeError(msg)
+
+
+def _values(value: object, name: str = "The value") -> Values:
+    """
+    This function turns an arbitrary parameter value into :data:`Values`.
+
+    Text, a number or a date passes as one value, another iterable as several
+    (without its missing entries).
+
+    Args:
+        value (object): A parameter value from a caller or the CLI.
+        name (str): The parameter (see :func:`_plain`).
+
+    Returns:
+        Values: The values, typed; ``None`` for ``None``.
+    """
+    if value is None:
+        return None
+    if isinstance(value, Iterable) and not isinstance(value, str):
+        items = list(value)
+        # With nothing but missing values the first of them raises.
+        present = [v for v in items if not _missing(v)] or items
+        return [_plain(v, name) for v in present]
+    return _plain(value, name)
 
 
 def _begins_after(row: Mapping[str, Any], last: pd.Timestamp) -> bool:

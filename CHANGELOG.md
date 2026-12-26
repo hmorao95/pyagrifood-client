@@ -7,6 +7,120 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `member_states="GR,FR"` left Greece out without a message, although
+  `["GR", "FR"]` works: `GR` was turned into the API's `EL` only when it stood
+  alone, and the API skips a code it does not know. Each code of a
+  comma-separated text is now read as in a list, in every method and shortcut.
+  The command line was not affected.
+
+  **Files written with `member_states` as a text that holds `GR` and a comma**
+  lack Greece. Fetch them again. A file kept with `update_csv` is complete if it
+  was updated a second time with 0.3.0 and without a `start`; otherwise the next
+  such update adds Greece from the file's first date.
+- `member_states()` (and the `member-states` command) now lists `UK`, under
+  which the API has the United Kingdom's own prices up to 1 February 2020. `GB`
+  is accepted for it. Long extracts made by going through that list held the
+  `EU+UK` average but no British prices; calls without `member_states` were
+  complete. Leave `UK` out of an `update_csv` that goes through the list when the
+  file begins after that date: a state without rows is asked for over the whole
+  range on every run.
+- `production("sheep_goat", months=6)` always returned an empty frame. This one
+  service takes English month names, according to the API's description, where
+  the others take numbers. Numbers from 1 to 12 are now sent as names; names
+  work as before. Fetch again any extract of `sheep_goat` production made with
+  numbers in `months`: it is empty.
+- A day written as in the API, `start="01/09/2025"`, was read as 9 January, while
+  `13/09/2025` was read as 13 September, so a range could begin or end months off
+  without a message. The same held for `01.09.2025`, `01-09-2025`, for `end` and
+  on the command line. Such a day now raises a `ValueError` that asks for the
+  form `2025-09-01`, and so does one with a two-digit year. Days with one reading
+  and months such as `09/2025` are taken as before.
+
+  **Fetch again extracts whose `start` or `end` was typed that way** with a day
+  of 12 or less: they hold too many or too few periods.
+- `query` left out a parameter, without a message, when its value was a single
+  NumPy number (`table["year"].max()`), a float or a date, so the API answered as
+  if it had not been given: every year for `{"years": numpy.int64(2024)}`, the
+  whole history for `beginDate` and `endDate` given as dates. Numbers of any type
+  are now sent, a whole float as `2024` instead of `2024.0` (which matched
+  nothing in a list), and a date for `beginDate` or `endDate` goes out as
+  `dd/mm/yyyy`. A value that cannot be sent, such as NaN or a date for `years`,
+  raises a `TypeError`. The filters of the other methods take the same numbers,
+  where a single one raised a `TypeError` before.
+
+  **Fetch again what `query` returned for such values**: it holds more rows than
+  asked for.
+- `update_csv` with `pig_classes="SE"` or, for `poultry`, `price_types="All"`
+  fetched the whole history on every run and warned that no rows had come back,
+  which was false (since 0.3.0). The API answers `SE` as `Average S + E` and
+  `All` as the price types themselves, and the update looked for the names given.
+  Both now cost one request over the look-back window, as other values do.
+  `All` still brings the whole history when the file holds one price type only.
+
+  The rows of such files are right. But the warning advised leaving the value
+  out, and **whoever did should put it back**: run `update_csv` once with
+  `price_types="All"` (or `pig_classes` with `SE`) and the file's first date as
+  `start`, or on the command line with a `--lookback-days` that reaches back to
+  it. Without `All`, retail prices came up to 13 weeks late and their revisions
+  were missed; with `E` alone, `Average S + E` stopped.
+- When `update_csv` left the EU out of a `pigmeat` file for more than 90 days and
+  then asked for it again, the class `Average S + E` kept a hole for good: the
+  request that fills such holes named the class as the file does, and the API
+  ignores that name. It now asks for `SE`, and `pig_classes="Average S + E"`
+  works everywhere. **`pigmeat` files in which the EU has fewer weeks of
+  `Average S + E` than of `E`** keep their hole: run `update_csv` once with the
+  file's first date as `start`, or on the command line, which does not use
+  `--start` for a file that exists, with a `--lookback-days` that reaches back to
+  that date.
+- `production("dairy", categories=...)` and `update_csv` with `dairy_production`
+  never returned the category "Butter, incl. dehydrated butter and ghee, and
+  other fats and oils derived from milk; dairy spreads", and said nothing when it
+  was named along with others. The API reads the commas in the name as the end of
+  a value. When a value of `categories` holds a comma, the client now leaves the
+  filter out of the request, which downloads every category, and selects the rows
+  itself, also on the command line. A list of names without commas is sent as
+  before.
+
+  **Fetch again extracts of dairy production made with that category in
+  `categories`**: they lack it. A file kept with `update_csv` gets its history
+  with the next update.
+- The `query` command turned a plus sign in `--params` into a space, so
+  `memberStateCodes=UK,EU+UK` returned the UK only. A plus sign is now kept; type
+  a space as it is or as `%20`, also where a copied web address has `+` for it. A
+  parameter given twice
+  (`memberStateCodes=FR&memberStateCodes=DE`) kept its last value without a
+  message; it now ends in an error that shows the form with commas. Fetch again
+  what such commands wrote with `--out`. `query` in Python was not affected.
+- `datasets("price")`, and `datasets --kind price` on the command line, ended in
+  a `KeyError` with a full traceback. Any other `kind` than `prices` and
+  `production` now raises a `ValueError` that names the two.
+- `update_csv` on a file shorter than the look-back added rows from before the
+  file's first date and reported them as new, also when the same command with the
+  same `--start` ran twice. The look-back now stops at the first stored date, so
+  the second run changes nothing. An earlier `start`, from Python, still
+  lengthens the file. The rows such runs added are right; no file has to be
+  fetched again.
+- `update_csv` with a weekly dataset on the file of its monthly counterpart, or
+  the reverse, mixed the two without a message: `poultry` and `poultry_monthly`,
+  `beef_cuts` or `pigmeat_cuts` and their monthly versions, `dairy` and
+  `raw_milk` have the same columns. So do `beef_production` and
+  `dairy_production`, whose measures differ. `update_csv` now raises a
+  `ValueError` that says what the file holds, before any request, and
+  `new_observations` raises it too.
+
+  **Delete a file that was updated with two datasets and fetch it again.** A
+  weekly update of a file that already holds both weekly and monthly prices is
+  not refused; a row dated on the first of a month that is not a Monday shows that
+  the file holds both.
+
+  `beef_cuts` and `pigmeat_cuts` (the monthly ones too), and
+  `cereals_production` and `oilseeds_production`, still cannot be told apart, and
+  nothing stops an update that mixes them. Rows with the same date and dimensions
+  overwrite each other, and the others stand side by side. The README now says so:
+  use one file for each.
+
 ## [0.3.0] - 2026-12-24
 
 ### Fixed

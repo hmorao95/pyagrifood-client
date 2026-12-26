@@ -97,7 +97,7 @@ client = AgrifoodClient()
 
 # What is there
 client.datasets()  # key, endpoint, frequency, filters, code lists
-client.member_states()  # codes as the API spells them (Greece is EL)
+client.member_states()  # codes as the API spells them (EL is Greece, UK the United Kingdom)
 client.codes("cereals", "product_codes")  # BLTPAN, DUR, MAI, ORGFOUR, ...
 client.codes("beef", "categories")
 
@@ -169,13 +169,14 @@ the shortcut methods fix the dataset and name its main filters.
 | `sugar` | `sugar_prices` | `sugar/prices` | monthly | `regions`, `contract_types`, `marketing_years`, `months` (no member states) | region, contract type |
 | `fertiliser` | `fertiliser_prices` | `fertiliser/prices` | monthly | `products`, `years`, `quarters`, `months` (EU average only) | product |
 
-Every member-state series also has `member_state_code` and
-`member_state_name` as dimensions; `EU` (and for some products `EU+UK`) is
-the EU average. Prices are in euros; the `unit` column is kept as published
-(`€/100Kg`, `100 KG`, `TONNES`, `Euro / HL.`, `P` for piglets per head), so it
-names the quantity rather than the currency in some sectors. Oilseed and
-poultry rows say "national currency/…", but their values are in euros like
-the rest (Hungarian and Polish prices match the euro ones).
+Every member-state series also has `member_state_code` and `member_state_name` as
+dimensions; `EU` (and for some products `EU+UK`) is the EU average. The United
+Kingdom's own rows are under `UK`, up to 1 February 2020. Prices are in euros;
+the `unit` column is kept as published (`€/100Kg`, `100 KG`, `TONNES`,
+`Euro / HL.`, `P` for piglets per head), so it names the quantity rather than the
+currency in some sectors. Oilseed and poultry rows say "national currency/…", but
+their values are in euros like the rest (Hungarian and Polish prices match the
+euro ones).
 
 `fruit_veg` answers hold weekly and monthly prices of the same variety, stage
 and market. The `period_type` column (`Week`, `Month`) tells them apart, in
@@ -205,6 +206,18 @@ The API does not state the crop and meat units; they are the portal's
 (thousand tonnes, thousand hectares, thousand head) and agree with the
 magnitudes (French barley 2024: 9,783 thousand t on 1,808 thousand ha,
 5.41 t/ha). The tidy shape names the measure in a `measure` column.
+
+`months` takes numbers from 1 to 12 in every sector. By the API's description, the
+`sheep_goat` service itself wants English month names, so numbers are sent to it
+as names, and you can give names too (`months=["June", "July"]`).
+
+One category of `dairy` holds commas in its name, "Butter, incl. dehydrated
+butter and ghee, and other fats and oils derived from milk; dairy spreads", and
+the API reads a comma as the end of a value. `categories` takes the name all the
+same, alone or among others and on the command line: the client then asks for
+all categories and keeps the ones you named. It does the same for several
+categories in one text, since only the answer shows where a name ends; give a list
+to ask for those alone. No other filter does this.
 
 ### Trade
 
@@ -241,7 +254,9 @@ with dates (all weekly and most monthly prices) they become the API's
 `beginDate`/`endDate`, which return only the rows whose **whole** period lies
 inside: `end="2024"` stops at the last week that ends by 31 December. No
 `end` means today; with no `start` either, the whole history (or what the
-period filters select) is fetched. For fertiliser and production, `start` and
+period filters select) is fetched. Write a day as `2025-09-01`: a text such as
+`01/09/2025` or `1.9.2025`, which can be 1 September or 9 January, raises
+`ValueError`. For fertiliser and production, `start` and
 `end` choose the `years` sent; for sugar, which has no such filter, the
 history is fetched; both are then cut by `date`.
 
@@ -326,30 +341,43 @@ without `tidy`. The sector shortcuts return pandas.
 ### Incremental updates
 
 `update_csv(path, dataset, ...)` keeps a tidy CSV of any price or production
-dataset. The first run writes the full extract from `start`; later runs
-re-fetch from `lookback_days` (90 by default) before the last stored date
-(from 1 January of that day's year for the series the API serves by year:
-production and fertiliser prices), since member states revise recent
-prices, upsert on `date` and the dataset's
-dimensions, and leave the file untouched when nothing changed. It returns
-only the new/revised rows. The update is wrapkit's `update_frame`: the file
-is sorted by the dimensions, then `date`, and has the same bytes on every
-run, and a stored file with other columns raises
-`wrapkit.incremental.SchemaChangeError` instead of mixing rows. `new_observations(existing, dataset, ...)` returns
-that delta for a DataFrame or CSV path without writing anything.
+dataset. The first run writes the full extract from `start`; later runs re-fetch
+from `lookback_days` (90 by default) before the last stored date (from 1 January
+of that day's year for the series the API serves by year: production and
+fertiliser prices), since member states revise recent prices, upsert on `date`
+and the dataset's dimensions, and leave the file untouched when nothing changed.
+The look-back stops at the file's first date: to lengthen a file backwards, run
+`update_csv` from Python with an earlier `start` (the command line uses `--start`
+only for the first run). It returns only the new/revised rows. The update is
+wrapkit's `update_frame`: the file is sorted by the dimensions, then `date`, and
+has the same bytes on every run, and a stored file with other columns raises
+`wrapkit.incremental.SchemaChangeError` instead of mixing rows.
+`new_observations(existing, dataset, ...)` returns that delta for a DataFrame or
+CSV path without writing anything.
+
+Use one file per dataset. The file does not say which dataset it holds, and
+some have the same columns. Weekly and monthly prices (`poultry` and
+`poultry_monthly`, the cuts, `dairy` and `raw_milk`) are told apart by their
+dates, and `beef_production` and `dairy_production` by their measures: naming
+the wrong one raises `ValueError`. `beef_cuts` and `pigmeat_cuts` (the monthly
+ones too), and `cereals_production` and `oilseeds_production`, are **not** told
+apart, and nothing stops an update that mixes them. Rows with the same date and
+dimensions then overwrite each other (the API's own examples name minced meat for
+beef and for pigs), and the others stand side by side.
 
 Selections can grow. A member state in `member_states` that the file does not
-hold yet is fetched from the file's first date, and so is a new value of a
-filter that is also a column of the file (`products` of `dairy`, `categories`
-of `beef`); the rest keeps to the look-back window, and a run that adds nothing
+hold yet is fetched from the file's first date, and so is a new value of a filter
+that is also a column of the file (`products` of `dairy`, `categories` of
+`beef`); the rest keeps to the look-back window, and a run that adds nothing
 makes no extra request. A state or value for which the portal has no data is
-asked for over that whole range on every run, with a warning in the log. When a
-filter is dropped, or comes back in another form (`product_codes` of `cereals`
-come back as names), the file cannot tell which series are missing: their rows
-of the look-back window are stored and a `UserWarning` says how to add the
-earlier ones, by running `update_csv` once with the file's first date as `start`
-(on the command line, with a larger `--lookback-days`). A `start` you give is
-used as it is.
+asked for over that whole range on every run, with a warning in the log, and so
+is `price_types="All"` of `poultry` while the file holds one price type only.
+When a filter is dropped, or comes back in another form (`product_codes` of
+`cereals` come back as names), the file cannot tell which series are missing:
+their rows of the look-back window are stored and a `UserWarning` says how to add
+the earlier ones, by running `update_csv` once with the file's first date as
+`start` (on the command line, with a larger `--lookback-days`). A `start` you
+give is used as it is.
 
 Late reports are caught up. The window counts from the last date in the whole
 file; a stored series that ends before it, such as a member state that reports
@@ -397,10 +425,13 @@ uv run pyagrifood-client update-csv wheat.csv cereals --start 2010 --member-stat
 ```
 
 A dataset's filters are flags (`--product-codes`, `--pig-classes`,
-`--marketing-years`, ...). Arguments that take several values separate them
-with `;` or `,`. `--out` picks the format from the suffix (`.csv`, `.xlsx`,
-`.parquet`, `.json`). A failed command prints a one-line `Error: ...` and
-exits with code 1.
+`--marketing-years`, ...). Arguments that take several values separate them with
+`;` or `,`. In the `--params` of `query`, where `;` and `&` separate the
+parameters, only commas do, each parameter is given once, and a space is typed as
+it is or as `%20`. A `+` stays a plus sign, as in `EU+UK`; in text copied from a
+web address that writes spaces as `+`, change them back. `--out` picks the format
+from the suffix (`.csv`, `.xlsx`, `.parquet`, `.json`). A failed command prints a
+one-line `Error: ...` and exits with code 1.
 
 ## Logging
 
