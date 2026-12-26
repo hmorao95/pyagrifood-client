@@ -10,7 +10,10 @@ import pytest  # For monkeypatching and expected errors
 from wrapkit.incremental import SchemaChangeError  # For the column-change error
 
 from fakes import (
+    ACIDIFIED,  # For a dairy category without commas
+    BUTTER,  # For a dairy category with commas
     FakeAgrifood,  # For the fake service
+    dairy_rows,  # For dairy production of one category
     fruit_veg_rows,  # For weekly and monthly prices of one series
     load,  # For the fixture rows
 )
@@ -611,3 +614,37 @@ def test_update_csv_single_price_type(
     caplog.clear()
     client.update_csv(path, "poultry", price_types="All")
     assert "no rows came back for price_types All" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "both", [[ACIDIFIED, BUTTER], f"{ACIDIFIED},{BUTTER}", [BUTTER.upper(), ACIDIFIED]]
+)
+def test_update_csv_category_with_commas(
+    client: AgrifoodClient,
+    fake: FakeAgrifood,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    both: Any,
+) -> None:
+    """This function checks that a category whose name holds commas is stored, added and updated like any other."""
+    rows = [*dairy_rows(ACIDIFIED), *dairy_rows(BUTTER), *dairy_rows("Cream")]
+    fake.tables["dairy/production"] = [
+        {**row, "year": year} for row in rows for year in (2023, 2024, 2025)
+    ]
+    path = tmp_path / "milk.csv"
+    data = "dairy_production"
+    client.update_csv(path, data, start="2023", categories=ACIDIFIED)
+    fake.calls.clear()
+    client.update_csv(path, data, categories=both)
+    assert counts(path, "category") == {ACIDIFIED: 36, BUTTER: 36}
+    added, recent = (query for _, query in fake.calls)
+    assert added["years"].startswith("2023,2024,2025")
+    assert recent["years"].startswith("2025")
+    # Both are known now: one request over the window.
+    fake.calls.clear()
+    assert client.update_csv(path, data, categories=both).empty
+    assert [query["years"][:4] for _, query in fake.calls] == ["2025"]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    # The name of a category without data is given in the log as typed.
+    client.update_csv(path, data, categories=[BUTTER, "Ghee, plain"])
+    assert "no rows came back for categories Ghee,plain from" in caplog.text

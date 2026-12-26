@@ -24,6 +24,7 @@ from wrapkit.io import write_frame  # For writing frames by file extension
 from wrapkit.log import configure_logging, package_logger  # For the CLI log handlers
 
 from pyagrifood.client import AgrifoodClient  # For the client the commands call
+from pyagrifood.datasets import _dataset  # For filters whose values may hold commas
 from pyagrifood.incremental import _last_stored_date  # For checking a CSV holds rows
 
 if TYPE_CHECKING:
@@ -31,6 +32,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping  # For the filter type hints
 
     import pandas as pd  # For the frame type hint
+
+    from pyagrifood.models import Dataset  # For the dataset type hint
 
     #: A filter value: one code or several.
     type Values = str | int | Iterable[str | int] | None
@@ -88,20 +91,29 @@ def _split(value: object) -> list[str] | None:
     return [v.strip() for v in re.split(r"[;,]", str(value)) if v.strip()]
 
 
-def _cli_filters(filters: Mapping[str, object]) -> dict[str, Values]:
+def _cli_filters(
+    filters: Mapping[str, object], spec: Dataset | None = None
+) -> dict[str, Values]:
     """
     This function turns the CLI's extra ``--name value`` flags into filters.
 
     Fire passes them with underscores in place of hyphens; values with
-    commas arrive as tuples.
+    commas arrive as tuples. Where a value may hold commas itself, the text
+    stays whole, and the client finds the values in it.
 
     Args:
         filters (Mapping[str, object]): The extra flags.
+        spec (Dataset | None): The dataset, if the command has one.
 
     Returns:
         dict[str, Values]: Filter name to its values.
     """
-    return {k.replace("-", "_"): _split(v) for k, v in filters.items()}
+    whole = {name for name, codes in spec.codes if codes.commas} if spec else set()
+    named = {k.replace("-", "_"): v for k, v in filters.items()}
+    return {
+        k: v if k in whole and isinstance(v, str) else _split(v)
+        for k, v in named.items()
+    }
 
 
 class _Cli:
@@ -273,7 +285,7 @@ class _Cli:
             _split(member_states),
             tidy=tidy,
             as_polars=False,
-            **_cli_filters(filters),
+            **_cli_filters(filters, _dataset(sector, "production")),
         )
         return self._show(frame, out)
 
@@ -346,7 +358,7 @@ class _Cli:
         Returns:
             str: A status line with the number of rows added or revised.
         """
-        kwargs: dict[str, Any] = dict(_cli_filters(filters))
+        kwargs: dict[str, Any] = dict(_cli_filters(filters, _dataset(dataset)))
         if member_states is not None:
             kwargs["member_states"] = _split(member_states)
         path = resolve_out(path)

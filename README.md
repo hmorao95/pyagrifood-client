@@ -210,6 +210,12 @@ magnitudes (French barley 2024: 9,783 thousand t on 1,808 thousand ha,
 itself wants English month names, so numbers are sent to it as names, and it
 takes names too (`months=["June", "July"]`).
 
+One category of `dairy` holds commas in its name, "Butter, incl. dehydrated
+butter and ghee, and other fats and oils derived from milk; dairy spreads", and
+the API reads a comma as the end of a value. `categories` takes the name all the
+same, alone or among others and on the command line: the client then asks for
+all categories and keeps the ones you named. No other filter does this.
+
 ### Trade
 
 `trade(flow, member_states, **filters)` reads the weekly TAXUD extra-EU

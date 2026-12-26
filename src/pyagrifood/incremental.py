@@ -21,6 +21,8 @@ from wrapkit.incremental import (
 from pyagrifood.query import (
     _API_DATE,  # For the API date format
     _as_list,  # For filter values as lists
+    _find,  # For finding a value that may hold commas
+    _joined,  # For one spelling of the separators
     _member_states,  # For normalising member-state codes
     _missing,  # For missing parameter values
     _text,  # For numbers as the API reads them
@@ -141,10 +143,41 @@ def _key(name: str, value: object) -> str:
 
     Returns:
         str: The value in lower case, as the rows name it (class ``SE`` is
-        stored as ``Average S + E``).
+        stored as ``Average S + E``), with one spelling of the separators in it.
     """
-    text = str(value).casefold()
+    text = _joined(str(value)).casefold()
     return _ANSWERED.get((name, text), text)
+
+
+def _split_names(
+    spec: Dataset, name: str, values: Iterable[str], held: Iterable[str]
+) -> list[str]:
+    """
+    This function splits the text of a filter into the values it names.
+
+    A comma separates values, as in the request itself. Where a value may hold
+    commas itself (``categories`` of ``dairy_production``), the known values are
+    looked for first, and the rest stays together, since only the answer tells
+    how many values it names.
+
+    Args:
+        spec (Dataset): The dataset.
+        name (str): The filter.
+        values (Iterable[str]): What was given for it.
+        held (Iterable[str]): The known values, from :func:`_held`.
+
+    Returns:
+        list[str]: The values.
+    """
+    if name not in {n for n, codes in spec.codes if codes.commas}:
+        return _as_list(part for value in values for part in value.split(","))
+    found: list[str] = []
+    rest = ",".join(values)
+    for known in sorted(held, key=len, reverse=True):
+        if match := _find(known, rest):
+            found.append(match[0].strip(","))
+            rest = f"{match.string[: match.start()]},{match.string[match.end() :]}"
+    return _as_list([*found, _joined(rest)])
 
 
 def _is_every(spec: Dataset, name: str, values: Iterable[str]) -> bool:
@@ -182,9 +215,7 @@ def _asked(
     """
     asked: dict[str, list[str]] = {}
     for name in _filter_columns(spec):
-        # A comma separates values, as in the request itself.
-        parts = [p for v in _as_list(options.get(name)) for p in v.split(",")]
-        parts = _as_list(parts)
+        parts = _split_names(spec, name, _as_list(options.get(name)), held[name])
         if not parts or (len(held[name]) > 1 and _is_every(spec, name, parts)):
             continue
         asked[name] = _member_states(parts) if name == "member_states" else parts
@@ -258,7 +289,7 @@ def _absent(
     """
     return [
         v
-        for v in values
+        for v in _split_names(spec, name, values, got)
         if _key(name, v) not in got and not (got and _is_every(spec, name, [v]))
     ]
 

@@ -123,6 +123,34 @@ def _filter(values: Values, name: str) -> list[str]:
     return items
 
 
+def _joined(text: str) -> str:
+    """
+    This function rewrites the names in a text as ``a,b``, without spaces around the separators.
+
+    Args:
+        text (str): Names separated by ``,`` or ``;``.
+
+    Returns:
+        str: The text for comparing names that may hold separators themselves.
+    """
+    return ",".join(p.strip() for p in re.split(r"[,;]", text) if p.strip())
+
+
+def _find(name: str, text: str) -> re.Match[str] | None:
+    """
+    This function finds a name between two separators of a text, in any letter case.
+
+    Args:
+        name (str): The name; it may hold separators itself.
+        text (str): Names separated by ``,`` or ``;``.
+
+    Returns:
+        re.Match[str] | None: Its place in ``f",{_joined(text)},"``.
+    """
+    name = re.escape(f",{_joined(name)},")
+    return re.search(name, f",{_joined(text)},", re.IGNORECASE)
+
+
 def _member_states(values: Values) -> list[str]:
     """
     This function normalises member-state codes: upper case, ``GR`` as ``EL``, ``GB`` as ``UK``.

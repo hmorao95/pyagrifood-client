@@ -11,7 +11,12 @@ import pandas as pd  # For reading back the updated CSV
 import pytest  # For fixtures and monkeypatching
 from wrapkit.incremental import SchemaChangeError  # For the refused header-only file
 
-from fakes import FakeAgrifood  # For the fake Agri-food service
+from fakes import (
+    ACIDIFIED,  # For a dairy category without commas
+    BUTTER,  # For a dairy category with commas
+    FakeAgrifood,  # For the fake Agri-food service
+    dairy_rows,  # For dairy production of one category
+)
 from pyagrifood import AgrifoodClient  # For the client type hint
 from pyagrifood import cli as cli_module  # For the CLI facade and helpers
 
@@ -138,6 +143,36 @@ def test_cli_production_trade_query(cli: Any, fake: FakeAgrifood) -> None:
     )
     assert "organic_price" in text
     assert fake.last() == {"years": "2021", "memberStateCodes": "FR"}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (BUTTER, {BUTTER}),
+        (f"{ACIDIFIED};{BUTTER}", {ACIDIFIED, BUTTER}),
+        ("Cream;Drinking milk", {"Cream", "Drinking milk"}),
+        ("Cream,Drinking milk", {"Cream", "Drinking milk"}),
+        ("Cream", {"Cream"}),
+    ],
+)
+def test_cli_category_with_commas(
+    cli: Any, fake: FakeAgrifood, text: str, expected: set[str]
+) -> None:
+    """This function checks that a category whose name holds commas and a semicolon arrives whole."""
+    fake.tables["dairy/production"] = [
+        row
+        for category in (BUTTER, ACIDIFIED, "Cream", "Drinking milk")
+        for row in dairy_rows(category, 1)
+        if category in expected or text != "Cream"
+    ]
+    flags = ["--start", "2025", "--categories", text]
+    status = fire.Fire(
+        cli, command=["production", "dairy", *flags, "--out", "milk.csv"]
+    )
+    assert status.startswith(f"Wrote {len(expected)} rows")
+    assert set(pd.read_csv(Path("outputs") / "milk.csv")["category"]) == expected
+    fire.Fire(cli, command=["update-csv", "tidy.csv", "dairy-production", *flags])
+    assert set(pd.read_csv(Path("outputs") / "tidy.csv")["category"]) == expected
 
 
 def test_cli_update_csv(cli: Any, tmp_path: Path, fake: FakeAgrifood) -> None:

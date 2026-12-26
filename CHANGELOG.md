@@ -70,6 +70,17 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   everywhere. **`pigmeat` files in which the EU has fewer weeks of
   `Average S + E` than of `E`** keep their hole: run `update_csv` once with the
   file's first date as `start`.
+- `production("dairy", categories=...)` and `update_csv` with `dairy_production`
+  never returned the category "Butter, incl. dehydrated butter and ghee, and
+  other fats and oils derived from milk; dairy spreads", and said nothing when it
+  was named along with others. The API reads the commas in the name as the end of
+  a value. When a category with a comma is named, the client now leaves the
+  filter out of the request and selects the rows itself, also on the command
+  line.
+
+  **Fetch again extracts of dairy production made with that category in
+  `categories`**: they lack it. A file kept with `update_csv` gets its history
+  with the next update.
 
 ## [0.3.0] - 2026-12-24
 

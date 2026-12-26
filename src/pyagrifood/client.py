@@ -126,6 +126,7 @@ from pyagrifood.query import (
     _as_list,  # For filter values as lists
     _bounds,  # For the inclusive date bounds
     _filter,  # For checking a filter value
+    _find,  # For finding a name that may hold commas
     _member_states,  # For normalising member-state codes
     _year_chunks,  # For splitting a range into year chunks
 )
@@ -663,6 +664,14 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         bounds = _bounds(start, end)
         if bounds is not None and spec.period == "years" and "years" not in options:
             options["years"] = list(range(bounds[0].year, bounds[1].year + 1))
+        # Values that the API cannot be asked for: {column: text that names them}.
+        chosen: dict[str, str] = {}
+        for name, codes in spec.codes:
+            if codes.commas and name in options:
+                options[name] = values = _filter(options[name], name)
+                if any(re.search(r"[,;]", v) for v in values):
+                    chosen[codes.column] = ",".join(values)
+                    del options[name]
         params = self._params(spec, member_states, options)
         rows = (
             self._rows(spec, params, bounds)
@@ -670,6 +679,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             else list(self._request(spec.endpoint, params) or [])
         )
         frame = _series_frame(rows, spec)
+        for column, text in chosen.items():
+            wanted = [v for v in frame[column].dropna().unique() if _find(v, text)]
+            frame = frame[frame[column].isin(wanted)].reset_index(drop=True)
         if bounds is not None and spec.period != "dates":
             inside = frame["date"].between(bounds[0], bounds[1])
             frame = frame[inside].reset_index(drop=True)
@@ -820,6 +832,8 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
                 ``categories``, ``animals``, ``meats``, ``items``,
                 ``crop_type`` (``protein`` or ``oilseeds``), ``years``,
                 ``months`` (1 to 12; for ``sheep_goat`` also English names).
+                A category of ``dairy`` may hold commas; the rows are then
+                selected here, since the API cannot be asked for it.
 
         Returns:
             pd.DataFrame | pl.DataFrame: The production rows.

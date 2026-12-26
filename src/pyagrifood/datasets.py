@@ -552,7 +552,13 @@ _DATASET_LIST = (
             Measure("fat", unit_column="fat_unit"),
             Measure("protein", unit_column="protein_unit"),
         ),
-        _codes(categories=("dairy/production/categories", "category")),
+        # "Butter, incl. dehydrated butter and ghee, and other fats ...; dairy spreads"
+        (
+            (
+                "categories",
+                CodeList("dairy/production/categories", "category", commas=True),
+            ),
+        ),
         period="years",
         dates="year_month",
     ),

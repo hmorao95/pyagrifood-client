@@ -24,7 +24,10 @@ import requests  # For the session type the fakes stand in for
 from wrapkit.testing import FakeSession as WrapkitSession  # For wrapkit's fake session
 
 from fakes import (
+    ACIDIFIED,  # For a dairy category without commas
+    BUTTER,  # For a dairy category with commas
     FakeAgrifood,  # For the fake service
+    dairy_rows,  # For dairy production of one category
     fruit_veg_rows,  # For weekly and monthly prices of one series
     load,  # For the fixture rows
 )
@@ -471,6 +474,44 @@ def test_meat_and_dairy_production(client: AgrifoodClient) -> None:
     assert dairy["date"].unique().tolist() == [pd.Timestamp("2025-05-01")]
     wide = client.production("dairy", "2025-06", "2025-12")
     assert wide.empty
+
+
+@pytest.mark.parametrize(
+    ("categories", "expected"),
+    [
+        (BUTTER, {BUTTER}),
+        ([BUTTER], {BUTTER}),
+        ([ACIDIFIED, BUTTER], {ACIDIFIED, BUTTER}),
+        (f"cream, {BUTTER}", {"Cream", BUTTER}),
+        (f"{ACIDIFIED},Cream", {ACIDIFIED, "Cream"}),
+        ("Butter, Cream", {"Cream"}),
+    ],
+)
+def test_dairy_category_with_commas(
+    client: AgrifoodClient, fake: FakeAgrifood, categories: Any, expected: set[str]
+) -> None:
+    """This function checks that a category whose name holds commas, which the API cannot be asked for, is selected here."""
+    fake.tables["dairy/production"] = [
+        row
+        for category in (BUTTER, ACIDIFIED, "Cream", "Drinking milk")
+        for row in dairy_rows(category, 1)
+    ]
+    frame = client.production("dairy", "2025", "2025", "IE", categories=categories)
+    assert set(frame["category"]) == expected
+    assert len(frame) == len(expected)
+    assert frame.index.tolist() == list(range(len(frame)))
+    assert fake.last() == {"memberStateCodes": "IE", "years": "2025"}
+
+
+def test_dairy_category_without_commas(
+    client: AgrifoodClient, fake: FakeAgrifood
+) -> None:
+    """This function checks that the filter is still sent when no value needs reading here, and that an empty one is refused."""
+    client.production("dairy", "2025", "2025", categories=[ACIDIFIED, "Cream"])
+    assert fake.last()["categories"] == f"{ACIDIFIED},Cream"
+    assert client.production("dairy", "2020", "2020", categories=BUTTER).empty
+    with pytest.raises(ValueError, match="categories was given but holds no"):
+        client.production("dairy", categories=[])
 
 
 @pytest.mark.parametrize(
