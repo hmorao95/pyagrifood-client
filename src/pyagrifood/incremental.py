@@ -6,8 +6,10 @@ Pure helpers, no HTTP.
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import datetime as dt  # For dates given as parameters
 import warnings  # For telling the user that a series' history is missing
 from collections.abc import Iterable  # For telling one filter value from several
+from numbers import Real  # For numbers of any type, NumPy's included
 from typing import TYPE_CHECKING, Any, NamedTuple  # For type-only imports and records
 
 import pandas as pd  # For reading the stored CSV's dates
@@ -20,11 +22,12 @@ from pyagrifood.query import (
     _API_DATE,  # For the API date format
     _as_list,  # For filter values as lists
     _member_states,  # For normalising member-state codes
+    _missing,  # For missing parameter values
+    _text,  # For numbers as the API reads them
 )
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    import datetime as dt  # For the date bound type alias
     from collections.abc import Mapping, Sequence  # For record and key type hints
     from pathlib import Path  # For the CSV path type hint
 
@@ -43,6 +46,9 @@ _SHOWN = 3
 # How long before the look-back window a series may end and still be asked for on
 # every run. One that ended earlier is asked for only once it has new rows.
 _ENDED_AFTER = pd.Timedelta(days=366)
+
+# The API's parameters that take a date.
+_DATE_PARAMETERS = ("beginDate", "endDate")
 
 # How many values of a filter the user left out one request may name.
 _MOST = 100
@@ -390,24 +396,58 @@ def _check_dims(columns: Iterable[object], spec: Dataset, source: str) -> None:
         raise SchemaChangeError(msg)
 
 
-def _values(value: object) -> Values:
+def _plain(value: object, name: str) -> str | int:
     """
-    This function narrows an arbitrary filter value to :data:`Values` for the type checkers.
-
-    Text and numbers pass as one value, other iterables as several, and
-    anything else (``None`` included) as nothing.
+    This function returns one parameter value in a form the API reads.
 
     Args:
-        value (object): A filter value from a caller or the CLI.
+        value (object): Text, a number, or a date for a parameter that takes one.
+        name (str): The parameter.
 
     Returns:
-        Values: The same value, typed.
+        str | int: Text and Python integers as they are, other numbers as
+        text, and a date as ``dd/mm/yyyy``.
+
+    Raises:
+        TypeError: For any other value, a missing one included.
     """
     if isinstance(value, (str, int)):
         return value
-    if isinstance(value, Iterable):
-        return [v if isinstance(v, (str, int)) else str(v) for v in value]
-    return None
+    if not _missing(value):
+        if isinstance(value, dt.date) and name in _DATE_PARAMETERS:
+            return value.strftime(_API_DATE)
+        if isinstance(value, Real):
+            return _text(value)
+    msg = (
+        f"{name} cannot be {value!r}: give text or a number, or a list of them, "
+        f"and a date only for {' and '.join(_DATE_PARAMETERS)} (None leaves a "
+        "parameter out)."
+    )
+    raise TypeError(msg)
+
+
+def _values(value: object, name: str = "The value") -> Values:
+    """
+    This function turns an arbitrary parameter value into :data:`Values`.
+
+    Text, a number or a date passes as one value, another iterable as several
+    (without its missing entries).
+
+    Args:
+        value (object): A parameter value from a caller or the CLI.
+        name (str): The parameter (see :func:`_plain`).
+
+    Returns:
+        Values: The values, typed; ``None`` for ``None``.
+    """
+    if value is None:
+        return None
+    if isinstance(value, Iterable) and not isinstance(value, str):
+        items = list(value)
+        # With nothing but missing values the first of them raises.
+        present = [v for v in items if not _missing(v)] or items
+        return [_plain(v, name) for v in present]
+    return _plain(value, name)
 
 
 def _begins_after(row: Mapping[str, Any], last: pd.Timestamp) -> bool:

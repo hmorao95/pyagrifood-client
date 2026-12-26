@@ -8,6 +8,7 @@ from __future__ import annotations  # For postponed evaluation of annotations
 
 import math  # For spotting NaN filter values
 import re  # For spotting days that can be read two ways
+from numbers import Integral, Real  # For numbers of any type, NumPy's included
 from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 import pandas as pd  # For missing values and the day arithmetic
@@ -53,6 +54,25 @@ def _missing(value: object) -> bool:
     return isinstance(value, float) and math.isnan(value)
 
 
+def _text(value: object) -> str:
+    """
+    This function returns one filter value as text, a whole number without decimals.
+
+    pandas turns a column of years into floats when a row lacks one, and
+    ``2024.0`` would match nothing.
+
+    Args:
+        value (object): Text, a number of any type, or another value.
+
+    Returns:
+        str: Such as ``2024`` for ``2024``, ``2024.0`` and NumPy's integers.
+    """
+    if isinstance(value, Real) and not isinstance(value, Integral):
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(number)
+    return str(value).strip()
+
+
 def _as_list(values: Values) -> list[str]:
     """
     This function normalises a filter value to a list of non-empty strings.
@@ -68,8 +88,10 @@ def _as_list(values: Values) -> list[str]:
     """
     if values is None:
         return []
-    items: list[object] = [values] if isinstance(values, (str, int)) else list(values)
-    texts = [str(v).strip() for v in items if not _missing(v)]
+    items: list[object] = (
+        [values] if isinstance(values, (str, int, Real)) else list(values)
+    )
+    texts = [_text(v) for v in items if not _missing(v)]
     return [t for t in texts if t]
 
 

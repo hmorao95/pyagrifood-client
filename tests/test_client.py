@@ -12,10 +12,12 @@ period lies inside the range); it answers the client through
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import datetime as dt  # For dates as parameters
 import json  # For encoding fake JSON bodies
 from pathlib import Path  # For the tmp_path type hints
 from typing import Any, cast  # For JSON values and narrowing fakes
 
+import numpy as np  # For numbers as pandas and NumPy return them
 import pandas as pd  # For expected timestamps
 import pytest  # For approximate values and expected errors
 import requests  # For the session type the fakes stand in for
@@ -62,7 +64,7 @@ def test_small_helpers() -> None:
     assert incremental._values("a") == "a"
     assert incremental._values(("a", 1, 2.5)) == ["a", 1, "2.5"]
     assert incremental._values(None) is None
-    assert incremental._values(2.5) is None
+    assert incremental._values(2.5) == "2.5"
     assert incremental._begins_after(
         {"beginDate": "02/01/2025"}, pd.Timestamp("2024-12-31")
     )
@@ -503,7 +505,7 @@ def test_sheep_goat_months_are_sent_as_names(
     assert frame["date"].tolist() == [pd.Timestamp("2023-06-01")]
     # The other services take the number.
     client.production("beef", "2025", "2025", months=months)
-    assert fake.last()["months"] == ",".join(incremental._as_list(months))
+    assert fake.last()["months"] == ",".join(query_module._as_list(months))
 
 
 def test_trade(client: AgrifoodClient, fake: FakeAgrifood) -> None:
@@ -582,6 +584,64 @@ def test_query(client: AgrifoodClient, fake: FakeAgrifood) -> None:
     assert client.query("wine/descriptions").empty
     with pytest.raises(RuntimeError, match="HTTP 404"):
         client.query("fruitAndVegetable/prices")
+
+
+@pytest.mark.parametrize(
+    ("value", "sent"),
+    [
+        (np.int64(2024), "2024"),
+        (np.float64(2024.0), "2024"),
+        (2024.0, "2024"),
+        ([2023.0, 2024.0], "2023,2024"),
+        (pd.Series([2023.0, None, 2024.0]), "2023,2024"),
+        (np.array([2023, 2024]), "2023,2024"),
+        ({2023: "a", 2024: "b"}.keys(), "2023,2024"),
+        ((year for year in (2023, 2024)), "2023,2024"),
+    ],
+)
+def test_query_numbers(
+    client: AgrifoodClient, fake: FakeAgrifood, value: Any, sent: str
+) -> None:
+    """This function checks that a number of any type is sent, alone or among several, as a whole number."""
+    fake.tables["organic/prices"] = []
+    client.query("organic/prices", {"years": value})
+    assert fake.last() == {"years": sent}
+
+
+@pytest.mark.parametrize(
+    "day",
+    [
+        dt.date(2025, 9, 1),
+        dt.datetime(2025, 9, 1, 12, tzinfo=dt.UTC),
+        pd.Timestamp("2025-09-01"),
+    ],
+)
+def test_query_dates(client: AgrifoodClient, fake: FakeAgrifood, day: Any) -> None:
+    """This function checks that a date is sent the way the API writes it."""
+    fake.tables["organic/prices"] = []
+    client.query("organic/prices", {"beginDate": day, "endDate": "30/09/2025"})
+    assert fake.last() == {"beginDate": "01/09/2025", "endDate": "30/09/2025"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [float("nan"), pd.NaT, pd.NA, [float("nan")], dt.date(2024, 1, 1), [object()]],
+)
+def test_query_refuses_other_values(
+    client: AgrifoodClient, fake: FakeAgrifood, value: Any
+) -> None:
+    """This function checks that a value that cannot be sent raises instead of being left out."""
+    with pytest.raises(TypeError, match="years cannot be"):
+        client.query("organic/prices", {"years": value})
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("years", [np.int64(2025), 2025.0, pd.Series([2025.0])])
+def test_filter_numbers(client: AgrifoodClient, fake: FakeAgrifood, years: Any) -> None:
+    """This function checks that a dataset's filter takes the same numbers."""
+    client.beef_prices(categories="Cows")
+    client.prices("beef", years=years)
+    assert fake.last() == {"years": "2025"}
 
 
 class FakeResponse:

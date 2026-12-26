@@ -441,22 +441,25 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         ``oliveOil/production`` (``granularity`` is required),
         ``rice/production``, ``sugar/production``, ``cmefIndicators/values``,
         ``indicators/pmef/values``, and every code list. Several values are
-        separated by commas; dates are ``dd/mm/yyyy``. Columns come back in
+        separated by commas. The API's dates are ``dd/mm/yyyy``: a ``date`` or
+        ``Timestamp`` is sent that way, a text as it is. Columns come back in
         snake_case and values as the API sends them; a list of plain values
         becomes one ``value`` column.
 
         Args:
             endpoint (str): The service path, e.g. ``"organic/prices"``.
             params (Mapping[str, object] | None): Parameters such as
-                ``{"years": 2024, "memberStateCodes": ["FR", "DE"]}``;
-                ``None`` values are skipped.
+                ``{"years": 2024, "memberStateCodes": ["FR", "DE"]}``:
+                text and numbers (NumPy's too), one or several, and dates for
+                ``beginDate`` and ``endDate``. ``None`` values are skipped; any
+                other value raises ``TypeError``.
 
         Returns:
             pd.DataFrame: The rows (empty when nothing matched).
         """
         name = _endpoint(endpoint)
         pairs = [
-            (str(k), ",".join(_as_list(_values(v))))
+            (str(k), ",".join(_as_list(_values(v, str(k)))))
             for k, v in (params or {}).items()
             if v is not None
         ]

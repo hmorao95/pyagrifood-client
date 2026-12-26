@@ -38,6 +38,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
   **Fetch again extracts whose `start` or `end` was typed that way** with a day
   of 12 or less: they hold too many or too few periods.
+- `query` left out a parameter, without a message, when its value was a single
+  NumPy number (`table["year"].max()`), a float or a date, so the API answered
+  as if it had not been given: every year for `{"years": numpy.int64(2024)}`, the
+  whole history for `beginDate` and `endDate` given as dates. Numbers of any type
+  are now sent, a whole float as `2024` instead of `2024.0` (which matched
+  nothing in a list), and a date for `beginDate` or `endDate` goes out as
+  `dd/mm/yyyy`. A value that cannot be sent, such as NaN or a date for `years`,
+  raises a `TypeError`. The filters of the other methods
+  take the same numbers, where a single one raised a `TypeError` before.
+
+  **Fetch again what `query` returned for such values**: it holds more rows than
+  asked for.
 
 ## [0.3.0] - 2026-12-24
 
