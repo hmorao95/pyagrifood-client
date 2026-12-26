@@ -109,8 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
   **Delete a file that was updated with two datasets and fetch it again.** A
   weekly update of a file that already holds both weekly and monthly prices is
-  not refused; its monthly rows are those dated on the first of a month that is
-  not a Monday.
+  not refused; a row dated on the first of a month that is not a Monday shows that
+  the file holds both.
 
   `beef_cuts` and `pigmeat_cuts` (the monthly ones too), and
   `cereals_production` and `oilseeds_production`, still cannot be told apart, and
