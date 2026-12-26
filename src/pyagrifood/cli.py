@@ -363,8 +363,11 @@ class _Cli:
         Args:
             path (str): CSV to create or update; a bare name goes to ``outputs/``.
             dataset (str): A dataset key (``cereals``, ``beef_production``, ...).
-            start (str | None): First period on the initial run.
-            lookback_days (int): Days re-fetched before the last stored date.
+            start (str | None): First period on the initial run. Not used once
+                the file holds rows: only ``update_csv`` in Python can add
+                earlier periods.
+            lookback_days (int): Days re-fetched before the last stored date,
+                as far back as the file's first date.
             member_states (str | None): Member-state codes.
             **filters (object): The dataset's filters as flags.
 

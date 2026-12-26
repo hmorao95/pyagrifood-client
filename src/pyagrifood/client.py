@@ -1627,9 +1627,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
 
         Filter values the file does not hold are fetched from its first stored
         date, one request range per filter that has any; the rest of the
-        selection from ``lookback_days`` before the last stored date, and the
-        series that end before that day from their own last date (see
-        :meth:`_fetch_late`).
+        selection from ``lookback_days`` before the last stored date, but not
+        from before the first one, and the series that end before that day from
+        their own last date (see :meth:`_fetch_late`).
 
         Args:
             path (Path): The stored CSV.
@@ -1650,7 +1650,9 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             # The API is asked for whole years, so compare all their rows:
             # an annual row is dated 1 January, before the look-back day.
             start = pd.Timestamp(year=start.year, month=1, day=1)
-        origin = str(min(first, start).date())
+        # The file begins where its first run began; only a start changes that.
+        start = max(first, start)
+        origin = str(first.date())
         held = _held(stored, spec)
         added, rest = _split_added(_asked(spec, options, held), held)
         frames: list[pd.DataFrame] = []
@@ -1712,7 +1714,8 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
         from ``start`` is written. Later runs re-fetch only from
         ``lookback_days`` before the last stored date (member states revise
         recent prices; a series the API serves by year re-fetches from
-        1 January of that day's year), then upsert on ``date`` and the
+        1 January of that day's year), and never from before the file's first
+        date, then upsert on ``date`` and the
         dataset's dimensions: new rows are appended and changed values
         overwrite stale ones; stored history is kept. The update is wrapkit's
         ``update_frame``: rows are sorted by the dimensions, then ``date``,
@@ -1740,7 +1743,8 @@ class AgrifoodClient(BaseClient):  # ruff: ignore[too-many-public-methods] - one
             lookback_days (int): Days re-fetched before the last stored date.
             **kwargs (Any): Arguments of :meth:`prices` or :meth:`production`
                 (``member_states`` and the filters). ``start`` is needed on
-                the first run; given later, it overrides the look-back.
+                the first run; given later, it overrides the look-back, and
+                one before the file's first date lengthens the file.
 
         Returns:
             pd.DataFrame: The rows newly added or revised; empty when the file

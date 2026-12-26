@@ -90,6 +90,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `datasets("price")`, and `datasets --kind price` on the command line, ended in
   a `KeyError` with a full traceback. Any other `kind` than `prices` and
   `production` now raises a `ValueError` that names the two.
+- `update_csv` on a file shorter than the look-back added rows from before the
+  file's first date and reported them as new, also when the same command with the
+  same `--start` ran twice. The look-back now stops at the first stored date, so
+  the second run changes nothing. An earlier `start`, from Python, still
+  lengthens the file. The rows such runs added are right; no file has to be
+  fetched again.
 
 ## [0.3.0] - 2026-12-24
 

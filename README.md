@@ -343,8 +343,10 @@ re-fetch from `lookback_days` (90 by default) before the last stored date
 (from 1 January of that day's year for the series the API serves by year:
 production and fertiliser prices), since member states revise recent
 prices, upsert on `date` and the dataset's
-dimensions, and leave the file untouched when nothing changed. It returns
-only the new/revised rows. The update is wrapkit's `update_frame`: the file
+dimensions, and leave the file untouched when nothing changed. The look-back
+stops at the file's first date: to lengthen a file backwards, run `update_csv`
+from Python with an earlier `start` (the command line uses `--start` only for the
+first run). It returns only the new/revised rows. The update is wrapkit's `update_frame`: the file
 is sorted by the dimensions, then `date`, and has the same bytes on every
 run, and a stored file with other columns raises
 `wrapkit.incremental.SchemaChangeError` instead of mixing rows. `new_observations(existing, dataset, ...)` returns

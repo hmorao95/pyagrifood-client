@@ -47,13 +47,16 @@ def test_update_csv_cycle(
         pd.Timestamp, "today", classmethod(lambda _cls: pd.Timestamp("2025-09-30"))
     )
     path = tmp_path / "dairy.csv"
+    rows = load("dairy_prices")
+    # A week before the look-back, so that the file does not cut it short.
+    old = {**rows[1], "beginDate": "03/03/2025", "endDate": "09/03/2025"}
+    fake.tables["dairy/prices"] = [*rows, old]
     with pytest.raises(ValueError, match="give a start date"):
         client.update_csv(path, "dairy", member_states="NL")
-    created = client.update_csv(path, "dairy", start="2025-09", member_states="NL")
-    assert len(created) == 3
+    created = client.update_csv(path, "dairy", start="2025", member_states="NL")
+    assert len(created) == 4
     assert client.update_csv(path, "dairy", member_states="NL").empty
     assert fake.last()["beginDate"] == "10/06/2025"
-    rows = load("dairy_prices")
     fake.tables["dairy/prices"] = [
         {**rows[1], "price": "€570.00"},
         {
@@ -67,10 +70,10 @@ def test_update_csv_cycle(
     assert delta["value"].tolist() == [570.0, 575.0]
     assert fake.last()["beginDate"] == "09/08/2025"
     stored = pd.read_csv(path)
-    assert len(stored) == 4
+    assert len(stored) == 5
     butter = stored[stored["product"] == "BUTTER"]
-    assert butter["value"].tolist() == [570.0, 575.0]
-    assert stored["date"].iloc[0] == "2025-09-08"
+    assert butter["value"].tolist()[1:] == [570.0, 575.0]
+    assert butter["date"].tolist() == ["2025-03-03", "2025-09-08", "2025-09-15"]
 
 
 def test_update_csv_production(client: AgrifoodClient, tmp_path: Path) -> None:
@@ -648,3 +651,32 @@ def test_update_csv_category_with_commas(
     # The name of a category without data is given in the log as typed.
     client.update_csv(path, data, categories=[BUTTER, "Ghee, plain"])
     assert "no rows came back for categories Ghee,plain from" in caplog.text
+
+
+def test_update_csv_keeps_the_first_date(
+    client: AgrifoodClient, meat: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks that the look-back does not lengthen a short file backwards, while an earlier start does."""
+    path = tmp_path / "pigs.csv"
+    client.update_csv(path, "pigmeat", start="2025-12-01", member_states="FR")
+    before = path.read_bytes()
+    meat.calls.clear()
+    assert client.update_csv(path, "pigmeat", member_states="FR").empty
+    assert [day for _, day in sent(meat, "pigClasses")] == ["01/12/2025"]
+    assert path.read_bytes() == before
+    # A member state added later begins with the file, too.
+    client.update_csv(path, "pigmeat", member_states=["FR", "EU"], lookback_days=300)
+    assert pd.read_csv(path)["date"].min() == "2025-12-01"
+    client.update_csv(path, "pigmeat", start="2025-11-03", member_states="FR")
+    assert pd.read_csv(path)["date"].min() == "2025-11-03"
+
+
+def test_update_csv_by_year_keeps_the_first_date(
+    client: AgrifoodClient, fake: FakeAgrifood, tmp_path: Path
+) -> None:
+    """This function checks the same for a series the API serves by year."""
+    fake.tables["dairy/production"] = dairy_rows("Cream")
+    path = tmp_path / "milk.csv"
+    client.update_csv(path, "dairy_production", start="2025-10")
+    assert client.update_csv(path, "dairy_production").empty
+    assert counts(path, "category") == {"Cream": 3}
