@@ -743,9 +743,10 @@ def test_update_csv_refuses_other_measures(
     extract = client.production(stored.removesuffix("_production"), "2025", tidy=True)
     fake.calls.clear()
     message = rf"another dataset \(.*{measure}.*\): {asked} has"
-    for args in ({}, {"start": "2025"}):
-        with pytest.raises(ValueError, match=message):
-            client.update_csv(path, asked, **args)
+    with pytest.raises(ValueError, match=message):
+        client.update_csv(path, asked)
+    with pytest.raises(ValueError, match=message):
+        client.update_csv(path, asked, start="2025")
     assert fake.calls == []
     assert path.read_bytes() == before
     for existing in (path, extract):
