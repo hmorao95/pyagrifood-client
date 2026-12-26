@@ -352,6 +352,13 @@ run, and a stored file with other columns raises
 `wrapkit.incremental.SchemaChangeError` instead of mixing rows. `new_observations(existing, dataset, ...)` returns
 that delta for a DataFrame or CSV path without writing anything.
 
+Use one file per dataset. The file does not say which dataset it holds, and
+some have the same columns. Weekly and monthly prices (`poultry` and
+`poultry_monthly`, the cuts, `dairy` and `raw_milk`) are told apart by their
+dates, and naming the wrong one raises `ValueError`. `beef_cuts` and
+`pigmeat_cuts`, `cereals_production` and `oilseeds_production`, and
+`beef_production` and `dairy_production` are not told apart.
+
 Selections can grow. A member state in `member_states` that the file does not
 hold yet is fetched from the file's first date, and so is a new value of a
 filter that is also a column of the file (`products` of `dairy`, `categories`

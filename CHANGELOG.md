@@ -96,6 +96,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   the second run changes nothing. An earlier `start`, from Python, still
   lengthens the file. The rows such runs added are right; no file has to be
   fetched again.
+- `update_csv` with a weekly dataset on the file of its monthly counterpart, or
+  the reverse, mixed the two without a message: `poultry` and `poultry_monthly`,
+  `beef_cuts` or `pigmeat_cuts` and their monthly versions, `dairy` and
+  `raw_milk` have the same columns. It now raises a `ValueError` that names both
+  datasets, before any request, and so does `new_observations`. The README lists
+  the datasets that cannot be told apart, such as `beef_cuts` and
+  `pigmeat_cuts`: use one file for each. **Delete a file that was updated with
+  two datasets and fetch it again**; a weekly update of such a file is not
+  refused.
 
 ## [0.3.0] - 2026-12-24
 

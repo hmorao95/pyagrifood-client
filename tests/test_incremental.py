@@ -680,3 +680,42 @@ def test_update_csv_by_year_keeps_the_first_date(
     client.update_csv(path, "dairy_production", start="2025-10")
     assert client.update_csv(path, "dairy_production").empty
     assert counts(path, "category") == {"Cream": 3}
+
+
+@pytest.mark.parametrize(
+    ("stored", "asked", "holds"),
+    [
+        ("poultry", "poultry_monthly", "weekly"),
+        ("poultry_monthly", "poultry", "monthly"),
+    ],
+)
+def test_update_csv_refuses_the_other_frequency(
+    client: AgrifoodClient,
+    meat: FakeAgrifood,
+    tmp_path: Path,
+    stored: str,
+    asked: str,
+    holds: str,
+) -> None:
+    """This function checks that weekly and monthly prices, whose columns are the same, do not end up in one file."""
+    row = meat.tables["poultry/prices"][0]
+    meat.tables["poultry/prices/month"] = [
+        {**row, "beginDate": f"01/{month:02d}/2025", "endDate": f"28/{month:02d}/2025"}
+        for month in (10, 11)
+    ]
+    path = tmp_path / "poultry.csv"
+    client.update_csv(path, stored, start="2025")
+    before = path.read_bytes()
+    extract = client.prices(stored, "2025", tidy=True)
+    meat.calls.clear()
+    with pytest.raises(ValueError, match=f"holds {holds} data.*not the .* {asked}"):
+        client.update_csv(path, asked)
+    with pytest.raises(ValueError, match=f"holds {holds} data"):
+        client.update_csv(path, asked, start="2025")
+    assert meat.calls == []
+    assert path.read_bytes() == before
+    for existing in (path, extract):
+        with pytest.raises(ValueError, match=f"holds {holds} data"):
+            client.new_observations(existing, asked, start="2025")
+    # Its own dataset still updates it.
+    assert client.update_csv(path, stored).empty

@@ -18,6 +18,9 @@ from wrapkit.incremental import (
     key_strings,  # For comparing stored and fetched series
 )
 
+from pyagrifood.datasets import (
+    DATASETS,  # For datasets with the same columns
+)
 from pyagrifood.query import (
     _API_DATE,  # For the API date format
     _as_list,  # For filter values as lists
@@ -494,6 +497,46 @@ def _check_dims(columns: Iterable[object], spec: Dataset, source: str) -> None:
             "again from its first start date."
         )
         raise SchemaChangeError(msg)
+
+
+def _check_frequency(dates: pd.Series, spec: Dataset, source: str) -> None:
+    """
+    This function refuses weekly data for a monthly dataset with the same columns, and the reverse.
+
+    Nothing in a tidy row names its dataset, but weeks begin on a Monday and
+    months on their first day.
+
+    Args:
+        dates (pd.Series): The stored dates.
+        spec (Dataset): The dataset asked for.
+        source (str): What was read, for the message.
+
+    Raises:
+        ValueError: If the dates belong to a dataset of the other frequency.
+    """
+    others = [
+        other
+        for other in DATASETS.values()
+        if (other.kind, other.dims) == (spec.kind, spec.dims)
+        and other.frequency != spec.frequency
+    ]
+    if not others:
+        return
+    days = pd.to_datetime(dates.dropna(), format="ISO8601")
+    months = bool((days.dt.day == 1).all())
+    # A few chosen weeks may all begin on the first of a month, but on Mondays.
+    mondays = bool((days.dt.day_of_week == 0).all())
+    wrong = not months if spec.frequency == "monthly" else months and not mondays
+    if not wrong:
+        return
+    msg = (
+        f"{source} holds {others[0].frequency} data "
+        f"({' or '.join(other.key for other in others)}), not "
+        f"the {spec.frequency} data of {spec.key}. Keep each dataset in a file "
+        "of its own: give another path, or the dataset this one was made with. "
+        "If both are in it already, delete it and fetch it again."
+    )
+    raise ValueError(msg)
 
 
 def _plain(value: object, name: str) -> str | int:
