@@ -1,6 +1,6 @@
 [project]
 name = "pyagrifood-client"
-version = "0.3.0"
+version = "0.4.0"
 description = "Python wrapper for the European Commission's Agri-food Data Portal API: EU weekly and monthly market prices, production and trade for cereals, oilseeds, meat, eggs, dairy, fruit and vegetables, olive oil, wine, sugar, rice and fertilisers."
 readme = "README.md"
 requires-python = ">=3.12"

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Fixed
 
 - `member_states="GR,FR"` left Greece out without a message, although
@@ -443,7 +445,8 @@ The first release on PyPI (`pip install pyagrifood-client`).
 - Network-mocked test suite with fixtures trimmed from live answers, one
   opt-in live test, Sphinx docs.
 
-[Unreleased]: https://github.com/hmorao95/pyagrifood-client/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/hmorao95/pyagrifood-client/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/hmorao95/pyagrifood-client/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hmorao95/pyagrifood-client/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/hmorao95/pyagrifood-client/compare/v0.1.3...v0.1.4
